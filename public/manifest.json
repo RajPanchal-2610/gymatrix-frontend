@@ -26,11 +26,6 @@
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"
-    },
-    {
-      "src": "/logo.png",
-      "sizes": "499x499",
-      "type": "image/png"
     }
   ],
   "categories": ["business", "productivity", "fitness"]

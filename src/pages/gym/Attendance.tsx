@@ -1,10 +1,11 @@
 import { useState, useEffect } from "react";
-import { Calendar, Clock, UserCheck, Search, Filter } from "lucide-react";
+import { Calendar, Clock, UserCheck, Search, Filter, CalendarClock, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   Select,
   SelectContent,
@@ -19,9 +20,13 @@ import { attendanceService } from "@/services/attendanceService";
 import { toast } from "sonner";
 import { format, subDays, startOfWeek, endOfWeek, startOfMonth, endOfMonth } from "date-fns";
 import { Loader2 } from "lucide-react";
+import { AttendanceQrConfigDialog } from "@/components/attendance/AttendanceQrConfigDialog";
+import { StaffAttendanceRequestsManager } from "@/components/attendance/StaffAttendanceRequestsManager";
 export default function Attendance() {
-  const { hasPermission } = usePermissions();
+  const { hasPermission, role } = usePermissions();
   const { gymId } = useGym();
+  const [mainTab, setMainTab] = useState<"members" | "staff-requests">("members");
+  const [pendingStaffRequestsCount, setPendingStaffRequestsCount] = useState<number>(0);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedDate, setSelectedDate] = useState("today");
 
@@ -31,6 +36,14 @@ export default function Attendance() {
   useEffect(() => {
     if (gymId) fetchAttendance();
   }, [gymId, selectedDate]);
+
+  useEffect(() => {
+    if (gymId) {
+      attendanceService.getAllStaffAttendanceRequests("PENDING")
+        .then(res => setPendingStaffRequestsCount(Array.isArray(res) ? res.length : 0))
+        .catch(() => {});
+    }
+  }, [gymId, mainTab]);
 
   const fetchAttendance = async () => {
     setLoading(true);
@@ -68,7 +81,38 @@ export default function Attendance() {
   const currentlyIn = records.filter((r) => !r.check_out_time).length;
 
   return (
-    <>
+    <Tabs value={mainTab} onValueChange={(val: any) => setMainTab(val)} className="w-full space-y-6">
+      {/* Top Header with Tab Switcher & QR Dialog */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-border pb-4">
+        <div>
+          <h2 className="text-xl sm:text-2xl font-bold tracking-tight">Attendance & Check-Ins</h2>
+          <p className="text-xs text-muted-foreground mt-0.5">
+            Monitor real-time gym check-ins, active floor capacity, and review staff regularization punch requests
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <TabsList className="h-9 p-1 bg-muted/60">
+            <TabsTrigger value="members" className="text-xs font-semibold gap-1.5">
+              <UserCheck className="h-3.5 w-3.5" />
+              <span>Member Attendance</span>
+            </TabsTrigger>
+            <TabsTrigger value="staff-requests" className="text-xs font-semibold gap-1.5">
+              <CalendarClock className="h-3.5 w-3.5" />
+              <span>Staff Punch Requests</span>
+              {pendingStaffRequestsCount > 0 && (
+                <span className="ml-1 px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-amber-500/20 text-amber-600">
+                  {pendingStaffRequestsCount}
+                </span>
+              )}
+            </TabsTrigger>
+          </TabsList>
+
+          {mainTab === "members" && <AttendanceQrConfigDialog gymId={gymId} />}
+        </div>
+      </div>
+
+      <TabsContent value="members" className="m-0 space-y-6">
+
       {/* Stats */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
         <StatCard
@@ -265,6 +309,11 @@ export default function Attendance() {
           </div>
         </CardContent>
       </Card>
-    </>
+      </TabsContent>
+
+      <TabsContent value="staff-requests" className="m-0">
+        <StaffAttendanceRequestsManager />
+      </TabsContent>
+    </Tabs>
   );
 }

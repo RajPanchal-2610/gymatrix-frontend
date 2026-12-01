@@ -10,8 +10,12 @@ import {
   Loader2, 
   CheckCircle2, 
   AlertCircle, 
-  Clock 
+  Clock,
+  QrCode,
+  CalendarClock
 } from "lucide-react";
+import { MemberQrScannerModal } from "@/components/attendance/MemberQrScannerModal";
+import { StaffAttendanceRequestModal } from "@/components/attendance/StaffAttendanceRequestModal";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -43,6 +47,13 @@ export default function MyAttendancePayroll() {
   
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState("");
+  const [scannerOpen, setScannerOpen] = useState(false);
+  const [requestModalOpen, setRequestModalOpen] = useState(false);
+  const [selectedRequestDate, setSelectedRequestDate] = useState<string | undefined>(undefined);
+  const [selectedRequestType, setSelectedRequestType] = useState<'ADD' | 'EDIT' | 'DELETE'>('ADD');
+  const [selectedAttendanceId, setSelectedAttendanceId] = useState<number | undefined>(undefined);
+  const [selectedCheckIn, setSelectedCheckIn] = useState<string | undefined>(undefined);
+  const [selectedCheckOut, setSelectedCheckOut] = useState<string | undefined>(undefined);
 
   const staffId = role?.staff_id;
 
@@ -107,10 +118,23 @@ export default function MyAttendancePayroll() {
   const emptyDays = Array(startDay).fill(null);
 
   // Stats for the month
-  const presentDays = attendance.filter(r => r.status === "PRESENT").length;
-  const halfDays = attendance.filter(r => r.status === "HALF_DAY").length;
-  const leaveDays = attendance.filter(r => r.status === "LEAVE").length;
-  const absentDays = attendance.filter(r => r.status === "ABSENT").length;
+  const presentDays = attendance.filter(r => r.status?.toUpperCase() === "PRESENT").length;
+  const halfDays = attendance.filter(r => r.status?.toUpperCase() === "HALF_DAY").length;
+  const leaveDays = attendance.filter(r => r.status?.toUpperCase() === "LEAVE").length;
+  const absentDays = attendance.filter(r => r.status?.toUpperCase() === "ABSENT").length;
+
+  const totalWorkedMinutes = attendance.reduce((sum, r) => {
+    const statusUpper = (r.status || '').toUpperCase();
+    if (statusUpper === 'ABSENT' || statusUpper === 'LEAVE') return sum;
+    if (!r.check_in_time || !r.check_out_time) return sum;
+    const [inH, inM] = r.check_in_time.split(':').map(Number);
+    const [outH, outM] = r.check_out_time.split(':').map(Number);
+    if (isNaN(inH) || isNaN(inM) || isNaN(outH) || isNaN(outM)) return sum;
+    let diff = (outH * 60 + outM) - (inH * 60 + inM);
+    if (diff < 0) diff += 24 * 60;
+    return sum + diff;
+  }, 0);
+  const formattedWorkedHours = `${Math.floor(totalWorkedMinutes / 60)}h ${totalWorkedMinutes % 60}m`;
 
   if (loading && attendance.length === 0 && payroll.length === 0) {
     return (
@@ -139,13 +163,48 @@ export default function MyAttendancePayroll() {
     );
   }
 
+  const handleDayClick = (dateStr: string, record?: GymStaffAttendance) => {
+    setSelectedRequestDate(dateStr);
+    setSelectedRequestType(record ? 'EDIT' : 'ADD');
+    setSelectedAttendanceId(record?.id);
+    setSelectedCheckIn(record?.check_in_time);
+    setSelectedCheckOut(record?.check_out_time);
+    setRequestModalOpen(true);
+  };
+
   return (
     <div className="w-full space-y-8 py-6">
-      <div>
-        <h1 className="text-3xl font-bold tracking-tight">My Workspace</h1>
-        <p className="text-muted-foreground">
-          View your clock-in calendars, attendance summaries, and salary payout slips in one place.
-        </p>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h1 className="text-3xl font-bold tracking-tight">My Workspace</h1>
+          <p className="text-muted-foreground">
+            View your clock-in calendars, attendance summaries, and salary payout slips in one place.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <Button
+            variant="outline"
+            onClick={() => {
+              setSelectedRequestDate(undefined);
+              setSelectedRequestType('ADD');
+              setSelectedAttendanceId(undefined);
+              setSelectedCheckIn(undefined);
+              setSelectedCheckOut(undefined);
+              setRequestModalOpen(true);
+            }}
+            className="text-xs gap-1.5 font-semibold h-10 shadow-sm shrink-0 border-border bg-card/60 hover:bg-muted/50"
+          >
+            <CalendarClock className="h-4 w-4 text-primary" />
+            <span>Punch Requests & Regularization</span>
+          </Button>
+          <Button
+            onClick={() => setScannerOpen(true)}
+            className="gradient-primary text-xs gap-2 font-semibold h-10 shadow-md shrink-0"
+          >
+            <QrCode className="h-4 w-4" />
+            <span>Scan Gym QR to Clock In / Out</span>
+          </Button>
+        </div>
       </div>
 
       {/* Summary Cards */}
@@ -156,22 +215,22 @@ export default function MyAttendancePayroll() {
             <CalendarCheck className="h-4 w-4 text-emerald-500" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{presentDays + halfDays} Days Active</div>
+            <div className="text-2xl font-bold">{formattedWorkedHours}</div>
             <p className="text-xs text-muted-foreground mt-1">
-              {presentDays} full days, {halfDays} half days
+              {presentDays + halfDays} active days ({presentDays} full, {halfDays} half)
             </p>
           </CardContent>
         </Card>
 
         <Card className="border border-border bg-card/40 backdrop-blur-xl">
           <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Time Off / Leaves</CardTitle>
-            <Clock className="h-4 w-4 text-blue-500" />
+            <CardTitle className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Days Absent</CardTitle>
+            <Clock className="h-4 w-4 text-rose-500" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{leaveDays} Days Leave</div>
+            <div className="text-2xl font-bold">{absentDays + leaveDays} Days Absent</div>
             <p className="text-xs text-muted-foreground mt-1">
-              Approved leaves for this cycle
+              Unworked days for this cycle
             </p>
           </CardContent>
         </Card>
@@ -254,26 +313,57 @@ export default function MyAttendancePayroll() {
                 return (
                   <div
                     key={dateStr}
+                    onClick={() => handleDayClick(dateStr, record)}
+                    title={record ? `Click to view or edit punch on ${dateStr}` : `Click to request attendance on ${dateStr}`}
                     className={cn(
-                      "h-16 border rounded-lg p-1.5 flex flex-col justify-between transition-all select-none",
+                      "min-h-[75px] sm:h-24 border rounded-lg p-1.5 flex flex-col justify-between transition-all select-none cursor-pointer hover:shadow-md hover:border-primary/50",
                       isTodayDate && "ring-2 ring-primary ring-offset-1",
                       record ? STATUS_COLORS[record.status] : "bg-card border-border/40 hover:bg-muted/10"
                     )}
                   >
-                    <span className={cn(
-                      "text-xs font-semibold h-5 w-5 flex items-center justify-center rounded-full",
-                      isTodayDate && "bg-primary text-primary-foreground font-bold"
-                    )}>
-                      {date.getDate()}
-                    </span>
+                    <div className="flex items-center justify-between">
+                      <span className={cn(
+                        "text-xs font-semibold h-5 w-5 flex items-center justify-center rounded-full",
+                        isTodayDate && "bg-primary text-primary-foreground font-bold"
+                      )}>
+                        {date.getDate()}
+                      </span>
+                      {record && (
+                        <span className="text-[9px] font-bold uppercase tracking-wider hidden sm:inline-block">
+                          {record.status.replace("_", " ")}
+                        </span>
+                      )}
+                    </div>
 
                     {record ? (
-                      <span className="text-[9px] font-bold tracking-wide uppercase truncate">
-                        {record.status.replace("_", " ")}
-                      </span>
+                      <div className="space-y-0.5 mt-auto">
+                        <span className="text-[9px] font-bold tracking-wide uppercase truncate block sm:hidden">
+                          {record.status.replace("_", " ")}
+                        </span>
+                        <div className="bg-background/80 dark:bg-background/60 backdrop-blur-sm p-1 rounded border border-border/40 text-[9px] leading-tight space-y-0.5">
+                          <div className="flex items-center gap-0.5 truncate">
+                            <Clock className="h-2 w-2 shrink-0 text-emerald-500" />
+                            <span className="text-muted-foreground font-medium">In:</span>
+                            {record.check_in_time ? (
+                              <span className="text-emerald-700 dark:text-emerald-300 font-bold">{record.check_in_time.slice(0, 5)}</span>
+                            ) : (
+                              <span className="text-destructive font-medium italic text-[8px]">Not Checked In</span>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-0.5 truncate">
+                            <Clock className="h-2 w-2 shrink-0 text-amber-500" />
+                            <span className="text-muted-foreground font-medium">Out:</span>
+                            {record.check_out_time ? (
+                              <span className="text-amber-700 dark:text-amber-300 font-bold">{record.check_out_time.slice(0, 5)}</span>
+                            ) : (
+                              <span className="text-amber-600 dark:text-amber-400 font-medium italic text-[8px]">Not Checked Out</span>
+                            )}
+                          </div>
+                        </div>
+                      </div>
                     ) : (
-                      <span className="text-[9px] text-muted-foreground/30 font-medium">
-                        —
+                      <span className="text-[9px] text-muted-foreground/30 font-medium self-center mt-auto">
+                        + Request
                       </span>
                     )}
                   </div>
@@ -360,6 +450,25 @@ export default function MyAttendancePayroll() {
         </Card>
         
       </div>
+
+      {/* Staff / Trainer Shift QR Scanner */}
+      <MemberQrScannerModal
+        open={scannerOpen}
+        onOpenChange={setScannerOpen}
+        onSuccess={() => fetchPersonalRecords()}
+        mode="staff"
+      />
+
+      {/* Staff Punch Regularization & Requests Modal */}
+      <StaffAttendanceRequestModal
+        open={requestModalOpen}
+        onOpenChange={setRequestModalOpen}
+        onSuccess={() => fetchPersonalRecords()}
+        initialDate={selectedRequestDate}
+        initialAttendanceId={selectedAttendanceId}
+        initialCheckIn={selectedCheckIn}
+        initialCheckOut={selectedCheckOut}
+      />
     </div>
   );
 }

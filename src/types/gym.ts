@@ -152,6 +152,7 @@ export interface GymStaff {
     join_date?: string;
     phone?: string;
     salary?: number;
+    daily_shift_hours?: number;
     status?: string;
     is_active: boolean;
     is_deleted: boolean;
@@ -178,6 +179,41 @@ export interface GymStaffAttendance {
 
     // Joined fields
     gym_staff?: GymStaff;
+}
+
+export interface GymStaffAttendanceRequest {
+    id: number;
+    gym_id: number;
+    staff_id: number;
+    attendance_id?: number | null;
+    request_type: 'ADD' | 'EDIT' | 'DELETE';
+    attendance_date: string;
+    check_in_time?: string | null;
+    check_out_time?: string | null;
+    previous_check_in_time?: string | null;
+    previous_check_out_time?: string | null;
+    reason: string;
+    status: 'PENDING' | 'APPROVED' | 'REJECTED';
+    reviewer_id?: string | null;
+    reviewer_note?: string | null;
+    reviewed_at?: string | null;
+    created_at: string;
+    updated_at: string;
+
+    // Joined staff info
+    staff?: {
+        id: number;
+        full_name: string;
+        email: string;
+        phone?: string;
+        role_id?: number;
+        gym_roles?: {
+            name: string;
+        };
+    };
+
+    // Original / existing punch info for comparison
+    existing_attendance?: GymStaffAttendance | null;
 }
 
 export interface GymStaffPayroll {

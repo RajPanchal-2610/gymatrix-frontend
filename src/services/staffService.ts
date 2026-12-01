@@ -101,6 +101,19 @@ export const staffService = {
         return data as GymStaffAttendance;
     },
 
+    async deleteAttendance(id?: number, staffId?: number, date?: string) {
+        let query = supabase.from('gym_staff_attendance').delete();
+        if (id) {
+            query = query.eq('id', id);
+        } else if (staffId && date) {
+            query = query.eq('staff_id', staffId).eq('attendance_date', date);
+        } else {
+            throw new Error('Attendance ID or Staff ID with Date is required for deletion');
+        }
+        const { error } = await query;
+        if (error) throw error;
+    },
+
     // Payroll Methods
     async getPayroll(gymId: number, month?: number, year?: number) {
         let query = supabase

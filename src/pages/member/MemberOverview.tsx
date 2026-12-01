@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import {
   QrCode,
@@ -7,11 +8,13 @@ import {
   Clock,
   ArrowRight,
   Sparkles,
+  Camera,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { useMemberPortal } from "./MemberLayout";
+import { MemberQrScannerModal } from "@/components/attendance/MemberQrScannerModal";
 
 const DAY_NAMES: Record<number, string> = {
   1: "Monday",
@@ -24,7 +27,8 @@ const DAY_NAMES: Record<number, string> = {
 };
 
 export default function MemberOverview() {
-  const { member, dashboardData, daysLeft } = useMemberPortal();
+  const { member, dashboardData, daysLeft, handleRefresh } = useMemberPortal();
+  const [scannerOpen, setScannerOpen] = useState(false);
   const memberInfo = dashboardData?.member;
   const attendanceList = dashboardData?.attendance || [];
   const workoutPlan = dashboardData?.workoutPlan;
@@ -87,18 +91,19 @@ export default function MemberOverview() {
           </div>
 
           <div className="flex flex-col sm:flex-row items-center gap-3 w-full md:w-auto">
+            <Button
+              onClick={() => setScannerOpen(true)}
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-primary text-primary-foreground font-bold text-sm shadow-glow hover:bg-primary/90 transition-all cursor-pointer h-auto"
+            >
+              <Camera className="h-4 w-4" />
+              Scan Gym QR
+            </Button>
             <Link
               to="/member/pass"
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-primary text-primary-foreground font-bold text-sm shadow-glow hover:bg-primary/90 transition-all cursor-pointer"
-            >
-              <QrCode className="h-4 w-4" />
-              View Full Pass & QR
-            </Link>
-            <Link
-              to="/member/workouts"
               className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 text-white font-semibold text-sm border border-white/10 transition-colors"
             >
-              Today's Routine
+              <QrCode className="h-4 w-4" />
+              Digital Pass
             </Link>
           </div>
         </div>
@@ -282,6 +287,14 @@ export default function MemberOverview() {
           </CardContent>
         </Card>
       )}
+
+      {/* QR CAMERA SCANNER MODAL */}
+      <MemberQrScannerModal
+        open={scannerOpen}
+        onOpenChange={setScannerOpen}
+        onSuccess={() => handleRefresh()}
+        gymName={member?.gym_name}
+      />
     </div>
   );
 }

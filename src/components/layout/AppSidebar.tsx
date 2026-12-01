@@ -70,10 +70,10 @@ const navItems = [
   { title: "Inquiries", url: "/trainer-leads", icon: Users },
   { title: "My Attendance & Payroll", url: "/my-attendance-payroll", icon: CalendarCheck },
   { title: "Members", url: "/members", icon: Users },
+  { title: "Attendance", url: "/attendance", icon: CalendarCheck },
   { title: "Membership Plans", url: "/plans", icon: CreditCard },
   { title: "Features", url: "/features", icon: List },
   { title: "Pricing", url: "/pricing", icon: Wallet },
-  // { title: "Attendance", url: "/attendance", icon: Calendar },
   { title: "Payments", url: "/payments", icon: IndianRupee },
   { title: "Inventory", url: "/inventory", icon: Package },
   { title: "Staff & Trainers", url: "/staff", icon: UserCog },
@@ -175,7 +175,7 @@ export function AppSidebar({ collapsed, onCollapsedChange }: AppSidebarProps) {
       // 1. Module Feature Checks
       if (item.title === "Members" && !hasFeature("Member Management")) return null;
       if (item.title === "Membership Plans" && !hasFeature("Membership Plans")) return null;
-      if (item.title === "Attendance" && !hasFeature("Access Control")) return null;
+      if (item.title === "Attendance" && !hasFeature("Access Control") && !hasFeature("Attendance") && !role?.isOwner && role?.name?.toLowerCase() !== "owner") return null;
       if (item.title === "Payments" && !hasFeature("Payments & Billing")) return null;
       if (item.title === "Inventory" && !hasFeature("Inventory Control")) return null;
       if (item.title === "Staff & Trainers" && !hasFeature("Staff & HR")) return null;

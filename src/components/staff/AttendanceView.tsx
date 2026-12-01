@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { format, startOfMonth, endOfMonth, eachDayOfInterval, isSameDay, isToday } from "date-fns";
-import { Calendar as CalendarIcon, Save, ChevronLeft, ChevronRight, Loader2 } from "lucide-react";
+import { Calendar as CalendarIcon, Save, ChevronLeft, ChevronRight, Loader2, Clock, Trash2, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
     Select,
@@ -112,10 +112,10 @@ export function AttendanceView() {
 
     const handleDateClick = (date: Date) => {
         if (!hasPermission('mark_attendance')) {
-            toast({ 
-                title: "Permission Denied", 
-                description: "You don't have permission to mark attendance.", 
-                variant: "destructive" 
+            toast({
+                title: "Permission Denied",
+                description: "You don't have permission to mark attendance.",
+                variant: "destructive"
             });
             return;
         }
@@ -153,19 +153,65 @@ export function AttendanceView() {
     const handleSave = async () => {
         if (!gymId || !selectedStaffId || !selectedDate) return;
 
+        const isAbsent = editRecord.status === 'ABSENT';
+
+        if (!isAbsent && (!editRecord.check_in_time || !editRecord.check_out_time)) {
+            toast({
+                title: "Punch Times Required",
+                description: "Please enter both Check-In and Check-Out times for Present / Half Day, or mark as Absent.",
+                variant: "destructive"
+            });
+            return;
+        }
+
         try {
+            const inTime = !isAbsent && editRecord.check_in_time ? `${editRecord.check_in_time.slice(0, 5)}:00` : null;
+            const outTime = !isAbsent && editRecord.check_out_time ? `${editRecord.check_out_time.slice(0, 5)}:00` : null;
+
+            let durationStr: string | null = null;
+            if (inTime && outTime) {
+                const [inH, inM] = inTime.split(':').map(Number);
+                const [outH, outM] = outTime.split(':').map(Number);
+                let diffMins = (outH * 60 + outM) - (inH * 60 + inM);
+                if (diffMins < 0) diffMins += 24 * 60;
+                const hrs = Math.floor(diffMins / 60);
+                const mins = diffMins % 60;
+                durationStr = `${hrs}h ${mins}m`;
+            }
+
             await staffService.markAttendance({
                 ...editRecord,
                 attendance_date: format(selectedDate, 'yyyy-MM-dd'),
+                check_in_time: inTime || undefined,
+                check_out_time: outTime || undefined,
+                duration: durationStr || undefined,
                 staff_id: parseInt(selectedStaffId),
                 gym_id: gymId
             });
-            toast({ title: "Saved", description: "Attendance updated." });
+            toast({ title: "Saved", description: "Attendance updated successfully." });
             setDialogOpen(false);
             loadAttendance();
-        } catch (error) {
+        } catch (error: any) {
             console.error(error);
-            toast({ title: "Error", description: "Failed to save attendance.", variant: "destructive" });
+            toast({ title: "Error", description: error.message || "Failed to save attendance.", variant: "destructive" });
+        }
+    };
+
+    const handleDelete = async () => {
+        if (!gymId || !selectedStaffId || !selectedDate) return;
+
+        try {
+            await staffService.deleteAttendance(
+                editRecord.id,
+                parseInt(selectedStaffId),
+                format(selectedDate, 'yyyy-MM-dd')
+            );
+            toast({ title: "Deleted", description: "Attendance punch removed." });
+            setDialogOpen(false);
+            loadAttendance();
+        } catch (error: any) {
+            console.error(error);
+            toast({ title: "Error", description: error.message || "Failed to delete attendance.", variant: "destructive" });
         }
     };
 
@@ -235,28 +281,72 @@ export function AttendanceView() {
                                 key={dateStr}
                                 onClick={() => handleDateClick(date)}
                                 className={cn(
-                                    "h-16 sm:h-24 lg:h-32 border rounded-md p-1 lg:p-2 flex flex-col justify-between transition-all",
+                                    "min-h-[75px] sm:h-28 lg:h-32 border rounded-lg p-1.5 lg:p-2 flex flex-col justify-between transition-all select-none",
                                     isBeforeJoinDate
                                         ? "opacity-40 cursor-not-allowed bg-muted/50"
                                         : "cursor-pointer hover:shadow-md hover:border-primary/50",
                                     isTodayDate && "ring-2 ring-primary ring-offset-2",
-                                    !isBeforeJoinDate && record ? STATUS_COLORS[record.status] : (!isBeforeJoinDate && "bg-card hover:bg-accent/50")
+                                    !isBeforeJoinDate && record ? STATUS_COLORS[record.status] : (!isBeforeJoinDate && "bg-card hover:bg-accent/40")
                                 )}
                             >
-                                <span className={cn("text-xs lg:text-sm font-medium h-5 w-5 lg:h-6 lg:w-6 flex items-center justify-center rounded-full", isTodayDate && "bg-primary text-primary-foreground")}>
-                                    {date.getDate()}
-                                </span>
+                                <div className="flex items-center justify-between">
+                                    <span className={cn(
+                                        "text-xs lg:text-sm font-semibold h-5 w-5 lg:h-6 lg:w-6 flex items-center justify-center rounded-full",
+                                        isTodayDate && "bg-primary text-primary-foreground font-bold"
+                                    )}>
+                                        {date.getDate()}
+                                    </span>
+                                    {record && (
+                                        <span className="text-[10px] font-bold uppercase tracking-wider hidden sm:inline-block px-1.5 py-0.2 rounded bg-black/5 dark:bg-white/10">
+                                            {record.status.replace('_', ' ')}
+                                        </span>
+                                    )}
+                                </div>
 
                                 {record && !isBeforeJoinDate ? (
-                                    <div className="text-[10px] lg:text-xs space-y-0.5 mt-auto">
-                                        <div className="font-bold block lg:hidden text-center">{record.status.substring(0, 1).toUpperCase()}</div>
-                                        <div className="font-bold hidden lg:block">{record.status.replace('_', ' ')}</div>
-                                        {record.remarks && <div className="hidden lg:block truncate opacity-80" title={record.remarks}>{record.remarks}</div>}
+                                    <div className="space-y-1 mt-auto">
+                                        <div className="font-bold block sm:hidden text-center text-[10px]">
+                                            {record.status.replace('_', ' ')}
+                                        </div>
+
+                                        {(record.status === 'PRESENT' || record.status === 'Present' || record.status === 'HALF_DAY' || record.check_in_time || record.check_out_time) && (
+                                            <div className="bg-background/80 dark:bg-background/60 backdrop-blur-sm p-1 rounded border border-border/50 text-[10px] lg:text-[11px] leading-tight space-y-0.5">
+                                                <div className="flex items-center gap-1 font-semibold truncate">
+                                                    <Clock className="h-2.5 w-2.5 shrink-0 text-emerald-500" />
+                                                    <span className="text-muted-foreground font-medium">In:</span>
+                                                    {record.check_in_time ? (
+                                                        <span className="text-emerald-700 dark:text-emerald-300 font-bold">{record.check_in_time.slice(0, 5)}</span>
+                                                    ) : (
+                                                        <span className="text-destructive font-medium italic text-[10px]">Not Checked In</span>
+                                                    )}
+                                                </div>
+                                                <div className="flex items-center gap-1 font-semibold truncate">
+                                                    <Clock className="h-2.5 w-2.5 shrink-0 text-amber-500" />
+                                                    <span className="text-muted-foreground font-medium">Out:</span>
+                                                    {record.check_out_time ? (
+                                                        <span className="text-amber-700 dark:text-amber-300 font-bold">{record.check_out_time.slice(0, 5)}</span>
+                                                    ) : (
+                                                        <span className="text-amber-600 dark:text-amber-400 font-medium italic text-[10px]">Not Checked Out</span>
+                                                    )}
+                                                </div>
+                                                {record.duration && (
+                                                    <div className="text-[9px] text-muted-foreground font-medium truncate pt-0.5 border-t border-border/30">
+                                                        ⏱ {record.duration}
+                                                    </div>
+                                                )}
+                                            </div>
+                                        )}
+
+                                        {record.remarks && (
+                                            <div className="hidden lg:block truncate opacity-80 text-[10px] italic" title={record.remarks}>
+                                                {record.remarks}
+                                            </div>
+                                        )}
                                     </div>
                                 ) : (
                                     !isBeforeJoinDate && (
-                                        <div className="text-xs text-muted-foreground opacity-0 hover:opacity-100 transition-opacity self-center mt-auto hidden lg:block">
-                                            Click to mark
+                                        <div className="text-[10px] text-muted-foreground/60 opacity-0 hover:opacity-100 transition-opacity self-center mt-auto hidden lg:flex items-center gap-1">
+                                            <Plus className="h-3 w-3" /> Mark
                                         </div>
                                     )
                                 )}
@@ -267,41 +357,110 @@ export function AttendanceView() {
             )}
 
             <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-                <DialogContent className="sm:max-w-[425px]">
+                <DialogContent className="sm:max-w-[460px]">
                     <DialogHeader>
-                        <DialogTitle>Mark Attendance - {selectedDate && format(selectedDate, 'PPP')}</DialogTitle>
+                        <DialogTitle className="text-base font-bold flex items-center justify-between">
+                            <span>{editRecord.id ? "Edit Punch / Attendance" : "Mark Attendance"} - {selectedDate && format(selectedDate, 'PPP')}</span>
+                        </DialogTitle>
                     </DialogHeader>
-                    <div className="grid gap-4 py-4">
-                        <div className="space-y-2">
-                            <Label>Status</Label>
+
+                    <div className="grid gap-4 py-3">
+                        <div className="space-y-1.5">
+                            <Label className="text-xs font-semibold">Attendance Status</Label>
                             <Select
-                                value={editRecord.status}
-                                onValueChange={(val: any) => setEditRecord({ ...editRecord, status: val })}
+                                value={editRecord.status === 'LEAVE' ? 'ABSENT' : editRecord.status}
+                                onValueChange={(val: any) => setEditRecord({
+                                    ...editRecord,
+                                    status: val,
+                                    ...(val === 'ABSENT' ? { check_in_time: undefined, check_out_time: undefined, duration: undefined } : {})
+                                })}
                             >
-                                <SelectTrigger>
+                                <SelectTrigger className="h-9 text-xs">
                                     <SelectValue placeholder="Select status" />
                                 </SelectTrigger>
                                 <SelectContent>
-                                    <SelectItem value="PRESENT">Present</SelectItem>
+                                    <SelectItem value="PRESENT">Present (With Punch Times)</SelectItem>
+                                    <SelectItem value="HALF_DAY">Half Day (With Punch Times)</SelectItem>
                                     <SelectItem value="ABSENT">Absent</SelectItem>
-                                    <SelectItem value="HALF_DAY">Half Day</SelectItem>
-                                    <SelectItem value="LEAVE">Leave</SelectItem>
                                 </SelectContent>
                             </Select>
                         </div>
-                        <div className="space-y-2">
-                            <Label>Remarks</Label>
+
+                        {editRecord.status !== 'ABSENT' && (
+                            <div className="grid grid-cols-2 gap-3 p-3 rounded-lg border border-border bg-muted/20">
+                                <div className="space-y-1.5">
+                                    <Label className="text-xs font-semibold flex items-center gap-1">
+                                        <Clock className="h-3.5 w-3.5 text-emerald-500" />
+                                        Check-In Time *
+                                    </Label>
+                                    <Input
+                                        type="time"
+                                        value={editRecord.check_in_time ? editRecord.check_in_time.slice(0, 5) : ''}
+                                        onChange={(e) => setEditRecord({ ...editRecord, check_in_time: e.target.value })}
+                                        className="h-9 text-xs bg-background"
+                                        required
+                                    />
+                                </div>
+
+                                <div className="space-y-1.5">
+                                    <Label className="text-xs font-semibold flex items-center gap-1">
+                                        <Clock className="h-3.5 w-3.5 text-amber-500" />
+                                        Check-Out Time *
+                                    </Label>
+                                    <Input
+                                        type="time"
+                                        value={editRecord.check_out_time ? editRecord.check_out_time.slice(0, 5) : ''}
+                                        onChange={(e) => setEditRecord({ ...editRecord, check_out_time: e.target.value })}
+                                        className="h-9 text-xs bg-background"
+                                        required
+                                    />
+                                </div>
+                            </div>
+                        )}
+
+                        <div className="space-y-1.5">
+                            <Label className="text-xs font-semibold">Remarks (Optional)</Label>
                             <Input
                                 value={editRecord.remarks || ''}
                                 onChange={(e) => setEditRecord({ ...editRecord, remarks: e.target.value })}
                                 placeholder="Optional remarks..."
+                                className="h-9 text-xs"
                             />
                         </div>
                     </div>
-                     <div className="flex flex-col-reverse sm:flex-row justify-end gap-2 sm:gap-3">
-                         <Button variant="outline" className="w-full sm:w-auto" onClick={() => setDialogOpen(false)}>Cancel</Button>
-                         <Button onClick={handleSave} className="w-full sm:w-auto">Save</Button>
-                     </div>
+
+                    <div className="flex items-center justify-between gap-2 pt-2 border-t border-border">
+                        {editRecord.id ? (
+                            <Button
+                                type="button"
+                                variant="destructive"
+                                size="sm"
+                                onClick={handleDelete}
+                                className="text-xs gap-1.5 h-9"
+                            >
+                                <Trash2 className="h-3.5 w-3.5" />
+                                Delete Punch
+                            </Button>
+                        ) : <div />}
+
+                        <div className="flex items-center gap-2">
+                            <Button
+                                variant="outline"
+                                size="sm"
+                                className="text-xs h-9"
+                                onClick={() => setDialogOpen(false)}
+                            >
+                                Cancel
+                            </Button>
+                            <Button
+                                size="sm"
+                                onClick={handleSave}
+                                className="gradient-primary text-xs font-semibold h-9"
+                            >
+                                Save Attendance
+                            </Button>
+                        </div>
+                    </div>
                 </DialogContent>
             </Dialog>
         </div>

@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { format } from "date-fns";
-import { DollarSign, Save, FileText, AlertCircle, RefreshCw, Loader2 } from "lucide-react";
+import { DollarSign, Save, FileText, AlertCircle, RefreshCw, Loader2, Clock } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
     Select,
@@ -35,6 +35,105 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/comp
 import { Card, CardContent } from "@/components/ui/card";
 import { usePermissions } from "@/contexts/PermissionsContext";
 
+interface HourlyPayrollStats {
+    present: number;
+    absent: number;
+    halfDay: number;
+    leave: number;
+    totalWorkedMinutes: number;
+    totalWorkedHours: number;
+    formattedWorkedHours: string;
+    expectedMonthlyHours: number;
+    hourlyRate: number;
+    shiftHours: number;
+    missingCheckOutCount: number;
+    earnedSalary: number;
+    deductions: number;
+}
+
+function getWorkingDaysInMonth(year: number, month: number): number {
+    const totalDaysInMonth = new Date(year, month, 0).getDate();
+    let workingDays = 0;
+    for (let d = 1; d <= totalDaysInMonth; d++) {
+        const date = new Date(year, month - 1, d);
+        if (date.getDay() !== 0) workingDays++;
+    }
+    return workingDays;
+}
+
+function computePunchMinutes(checkIn?: string | null, checkOut?: string | null): number {
+    if (!checkIn || !checkOut) return 0;
+    const [inH, inM] = checkIn.split(':').map(Number);
+    const [outH, outM] = checkOut.split(':').map(Number);
+    if (isNaN(inH) || isNaN(inM) || isNaN(outH) || isNaN(outM)) return 0;
+    let diffMins = (outH * 60 + outM) - (inH * 60 + inM);
+    if (diffMins < 0) diffMins += 24 * 60;
+    return diffMins;
+}
+
+function computeHourlyPayrollStats(
+    attendance: { status?: string; check_in_time?: string | null; check_out_time?: string | null }[],
+    baseSalary: number,
+    dailyShiftHours: number,
+    workingDaysInMonth: number
+): HourlyPayrollStats {
+    let present = 0;
+    let absent = 0;
+    let halfDay = 0;
+    let leave = 0;
+    let totalWorkedMinutes = 0;
+    let missingCheckOutCount = 0;
+
+    attendance.forEach(record => {
+        const statusUpper = (record.status || '').toUpperCase();
+        if (statusUpper === 'PRESENT') present++;
+        else if (statusUpper === 'ABSENT') absent++;
+        else if (statusUpper === 'HALF_DAY') halfDay++;
+        else if (statusUpper === 'LEAVE') leave++;
+
+        if (statusUpper === 'ABSENT' || statusUpper === 'LEAVE') {
+            return;
+        }
+
+        if (record.check_in_time && record.check_out_time) {
+            totalWorkedMinutes += computePunchMinutes(record.check_in_time, record.check_out_time);
+        } else if (record.check_in_time && !record.check_out_time) {
+            missingCheckOutCount++;
+        }
+    });
+
+    const shiftHours = dailyShiftHours > 0 ? dailyShiftHours : 8;
+    const perDaySalary = workingDaysInMonth > 0 ? (baseSalary / workingDaysInMonth) : 0;
+    const hourlyRate = shiftHours > 0 ? (perDaySalary / shiftHours) : 0;
+    const totalWorkedHours = totalWorkedMinutes / 60;
+    const expectedMonthlyHours = workingDaysInMonth * shiftHours;
+
+    // Cap earned salary at base monthly salary; manual overtime can still be added separately
+    const rawEarned = Math.round(totalWorkedHours * hourlyRate);
+    const earnedSalary = Math.min(baseSalary, rawEarned);
+    const deductions = Math.max(0, baseSalary - earnedSalary);
+
+    const hrs = Math.floor(totalWorkedMinutes / 60);
+    const mins = totalWorkedMinutes % 60;
+    const formattedWorkedHours = `${hrs}h ${mins}m`;
+
+    return {
+        present,
+        absent,
+        halfDay,
+        leave,
+        totalWorkedMinutes,
+        totalWorkedHours,
+        formattedWorkedHours,
+        expectedMonthlyHours,
+        hourlyRate,
+        shiftHours,
+        missingCheckOutCount,
+        earnedSalary,
+        deductions,
+    };
+}
+
 export function PayrollView() {
     const { gymId } = useGym();
     const { toast } = useToast();
@@ -46,12 +145,27 @@ export function PayrollView() {
     const [staff, setStaff] = useState<GymStaff[]>([]);
     const [payrollMap, setPayrollMap] = useState<Record<number, GymStaffPayroll>>({});
     const [calculatedNetSalaries, setCalculatedNetSalaries] = useState<Record<number, number>>({});
+    const [liveStatsMap, setLiveStatsMap] = useState<Record<number, HourlyPayrollStats>>({});
     const [loading, setLoading] = useState(true);
 
     // Edit/Create Dialog State
     const [selectedStaffId, setSelectedStaffId] = useState<number | null>(null);
     const [editPayroll, setEditPayroll] = useState<Partial<GymStaffPayroll>>({});
-    const [breakdown, setBreakdown] = useState({ present: 0, absent: 0, halfDay: 0, leave: 0, payableDays: 0 });
+    const [breakdown, setBreakdown] = useState<HourlyPayrollStats>({
+        present: 0,
+        absent: 0,
+        halfDay: 0,
+        leave: 0,
+        totalWorkedMinutes: 0,
+        totalWorkedHours: 0,
+        formattedWorkedHours: "0h 0m",
+        expectedMonthlyHours: 0,
+        hourlyRate: 0,
+        shiftHours: 8,
+        missingCheckOutCount: 0,
+        earnedSalary: 0,
+        deductions: 0,
+    });
     const [dialogOpen, setDialogOpen] = useState(false);
 
     useEffect(() => {
@@ -81,38 +195,25 @@ export function PayrollView() {
             });
             setPayrollMap(map);
 
-            // Calculate live salaries
+            // Calculate live hourly salaries
             const calculated: Record<number, number> = {};
-            const totalDaysInMonth = new Date(year, month, 0).getDate();
-            let workingDaysInMonth = 0;
-            for (let d = 1; d <= totalDaysInMonth; d++) {
-                const date = new Date(year, month - 1, d);
-                if (date.getDay() !== 0) workingDaysInMonth++;
-            }
+            const statsByStaff: Record<number, HourlyPayrollStats> = {};
+            const workingDaysInMonth = getWorkingDaysInMonth(year, month);
 
             staffData.forEach(member => {
                 const memberAttendance = attendanceData.filter(a => a.staff_id === member.id);
-
-                let presentCount = 0;
-                let halfDayCount = 0;
-
-                memberAttendance.forEach(record => {
-                    if (record.status === 'PRESENT') presentCount++;
-                    else if (record.status === 'HALF_DAY') halfDayCount++;
-                });
-
-                const effectivePresentDays = presentCount + (halfDayCount * 0.5);
-
                 const existingRecord = map[member.id];
                 const baseSalary = existingRecord ? existingRecord.base_salary : (member.salary || 0);
-                const perDaySalary = workingDaysInMonth > 0 ? (baseSalary / workingDaysInMonth) : 0;
-                const earnedSalary = Math.round(effectivePresentDays * perDaySalary);
-                const overtime = existingRecord ? (existingRecord.overtime_amount || 0) : 0;
-                const deduction = Math.max(0, baseSalary - earnedSalary);
+                const shiftHours = member.daily_shift_hours || 8;
 
-                calculated[member.id] = baseSalary + overtime - deduction;
+                const stats = computeHourlyPayrollStats(memberAttendance, baseSalary, shiftHours, workingDaysInMonth);
+                statsByStaff[member.id] = stats;
+
+                const overtime = existingRecord ? (existingRecord.overtime_amount || 0) : 0;
+                calculated[member.id] = stats.earnedSalary + overtime;
             });
 
+            setLiveStatsMap(statsByStaff);
             setCalculatedNetSalaries(calculated);
 
         } catch (error) {
@@ -139,70 +240,32 @@ export function PayrollView() {
 
         const existing = payrollMap[staffId];
         const staffMember = staff.find(s => s.id === staffId);
+        const baseSalary = existing ? existing.base_salary : (staffMember?.salary || 0);
+        const shiftHours = staffMember?.daily_shift_hours || 8;
+        const workingDaysInMonth = getWorkingDaysInMonth(year, month);
 
         // ALWAYS fetch attendance to calculate breakdown stats live
         const start = format(new Date(year, month - 1, 1), 'yyyy-MM-dd');
         const end = format(new Date(year, month, 0), 'yyyy-MM-dd');
 
-        // Stats
-        let presentCount = 0;
-        let absentCount = 0;
-        let halfDayCount = 0;
-        let leaveCount = 0;
-        let effectivePresentDays = 0;
-        let totalAttendanceRecords = 0;
-
+        let attendance: Awaited<ReturnType<typeof staffService.getAttendance>> = [];
         try {
-            const attendance = await staffService.getAttendance(gymId!, undefined, staffId, start, end);
-            totalAttendanceRecords = attendance.length;
-
-            attendance.forEach(record => {
-                if (record.status === 'PRESENT') presentCount++;
-                else if (record.status === 'ABSENT') absentCount++;
-                else if (record.status === 'HALF_DAY') halfDayCount++;
-                else if (record.status === 'LEAVE') leaveCount++;
-            });
-
-            effectivePresentDays = presentCount + (halfDayCount * 0.5);
-
-            setBreakdown({
-                present: presentCount,
-                absent: absentCount,
-                halfDay: halfDayCount,
-                leave: leaveCount,
-                payableDays: effectivePresentDays
-            });
-
+            attendance = await staffService.getAttendance(gymId!, undefined, staffId, start, end);
         } catch (err) {
             console.error("Error fetching attendance for payroll", err);
         }
 
-        // Calculate Common Values for both New and Existing
-        // Use existing base salary if editing, otherwise use current staff salary
-        const baseSalary = existing ? existing.base_salary : (staffMember?.salary || 0);
-        // Calculate Working Days (Excluding Sundays)
-        const totalDaysInMonth = new Date(year, month, 0).getDate();
-        let workingDaysInMonth = 0;
-        for (let d = 1; d <= totalDaysInMonth; d++) {
-            const date = new Date(year, month - 1, d);
-            if (date.getDay() !== 0) { // Exclude Sundays (0)
-                workingDaysInMonth++;
-            }
-        }
+        const stats = computeHourlyPayrollStats(attendance, baseSalary, shiftHours, workingDaysInMonth);
+        setBreakdown(stats);
 
-        const perDaySalary = workingDaysInMonth > 0 ? (baseSalary / workingDaysInMonth) : 0;
-
-        // Calculate Strictly based on work done
-        // Net = Earned
-        // Deductions = Base - Earned
-        const earnedSalary = Math.round(effectivePresentDays * perDaySalary);
-        const calculatedDeductions = Math.max(0, baseSalary - earnedSalary);
+        const totalAttendanceRecords = attendance.length;
+        const effectivePresentDays = stats.present + (stats.halfDay * 0.5);
+        const earnedSalary = stats.earnedSalary;
+        const calculatedDeductions = stats.deductions;
 
         let initialData: Partial<GymStaffPayroll> = {};
 
         if (existing) {
-            // Update existing record with LATEST attendance data
-            // Use existing Overtime, but recalculate Base, Deductions, and Net
             const existingOvertime = existing.overtime_amount || 0;
 
             initialData = {
@@ -210,10 +273,9 @@ export function PayrollView() {
                 base_salary: baseSalary,
                 total_working_days: totalAttendanceRecords,
                 present_days: Math.ceil(effectivePresentDays),
-                absent_days: absentCount,
+                absent_days: stats.absent,
                 deductions: calculatedDeductions,
-                net_salary: earnedSalary + existingOvertime, // Re-add existing overtime to new earned
-                // payment_status: existing.payment_status // Kept from spread
+                net_salary: earnedSalary + existingOvertime,
             };
         } else {
             initialData = {
@@ -223,10 +285,8 @@ export function PayrollView() {
                 payroll_year: year,
                 base_salary: baseSalary,
                 total_working_days: totalAttendanceRecords,
-                // Rounding present_days to satisfy likely Integer column in DB.
-                // Using ceil to avoid confusion, but Net Salary is exact.
                 present_days: Math.ceil(effectivePresentDays),
-                absent_days: absentCount,
+                absent_days: stats.absent,
                 overtime_amount: 0,
                 deductions: calculatedDeductions,
                 net_salary: earnedSalary,
@@ -308,8 +368,8 @@ export function PayrollView() {
                             <TableHeader>
                                 <TableRow className="bg-muted">
                                     <TableHead className="whitespace-nowrap">Staff Name</TableHead>
-                                    <TableHead className="whitespace-nowrap">Base Salary</TableHead>
-                                    <TableHead className="whitespace-nowrap">Present / Total Days</TableHead>
+                                    <TableHead className="whitespace-nowrap">Base Salary / Rate</TableHead>
+                                    <TableHead className="whitespace-nowrap">Worked Hours</TableHead>
                                     <TableHead className="whitespace-nowrap">Net Salary</TableHead>
                                     <TableHead className="whitespace-nowrap">Status</TableHead>
                                     <TableHead className="text-right whitespace-nowrap">Actions</TableHead>
@@ -318,12 +378,36 @@ export function PayrollView() {
                             <TableBody>
                                 {staff.map((member) => {
                                     const record = payrollMap[member.id];
+                                    const stats = liveStatsMap[member.id];
                                     return (
                                         <TableRow key={member.id}>
                                             <TableCell className="font-medium whitespace-nowrap">{member.full_name}</TableCell>
-                                            <TableCell className="whitespace-nowrap">₹{record ? record.base_salary : (member.salary || 0)}</TableCell>
                                             <TableCell className="whitespace-nowrap">
-                                                {record ? `${record.present_days} / ${record.total_working_days}` : '-'}
+                                                <div>₹{record ? record.base_salary : (member.salary || 0)}</div>
+                                                {stats && (
+                                                    <div className="text-[11px] text-muted-foreground">
+                                                        ₹{stats.hourlyRate.toFixed(2)}/hr • {stats.shiftHours}h/day
+                                                    </div>
+                                                )}
+                                            </TableCell>
+                                            <TableCell className="whitespace-nowrap">
+                                                {stats ? (
+                                                    <div>
+                                                        <div className="font-medium">
+                                                            {stats.formattedWorkedHours} / {stats.expectedMonthlyHours}h
+                                                        </div>
+                                                        <div className="text-[11px] text-muted-foreground flex items-center gap-1.5">
+                                                            <span>{stats.present} present day{stats.present !== 1 ? 's' : ''}</span>
+                                                            {stats.missingCheckOutCount > 0 && (
+                                                                <span className="text-amber-600 dark:text-amber-400 font-medium">
+                                                                    • {stats.missingCheckOutCount} missing out
+                                                                </span>
+                                                            )}
+                                                        </div>
+                                                    </div>
+                                                ) : (
+                                                    record ? `${record.present_days} / ${record.total_working_days}` : '-'
+                                                )}
                                             </TableCell>
                                             <TableCell className="whitespace-nowrap">
                                                 <div className="flex items-center gap-2">
@@ -383,6 +467,7 @@ export function PayrollView() {
                         ) : (
                             staff.map((member) => {
                                 const record = payrollMap[member.id];
+                                const stats = liveStatsMap[member.id];
                                 return (
                                     <div key={member.id} className="rounded-xl border border-border bg-card p-4 space-y-3 shadow-sm hover:border-primary/30 transition-all">
                                         <div className="flex items-start justify-between gap-2">
@@ -390,6 +475,7 @@ export function PayrollView() {
                                                 <h4 className="font-semibold text-foreground text-sm">{member.full_name}</h4>
                                                 <p className="text-xs text-muted-foreground mt-0.5">
                                                     Base: ₹{record ? record.base_salary : (member.salary || 0)}
+                                                    {stats ? ` • ₹${stats.hourlyRate.toFixed(2)}/hr (${stats.shiftHours}h/day)` : ''}
                                                 </p>
                                             </div>
                                             {record ? (
@@ -406,10 +492,15 @@ export function PayrollView() {
 
                                         <div className="grid grid-cols-2 gap-2 text-xs bg-muted/40 p-2.5 rounded-lg">
                                             <div>
-                                                <span className="text-[10px] uppercase font-semibold text-muted-foreground/70 block">Attendance</span>
+                                                <span className="text-[10px] uppercase font-semibold text-muted-foreground/70 block">Worked Hours</span>
                                                 <span className="font-medium text-foreground mt-0.5 block">
-                                                    {record ? `${record.present_days} / ${record.total_working_days} Days` : '-'}
+                                                    {stats ? `${stats.formattedWorkedHours} / ${stats.expectedMonthlyHours}h` : (record ? `${record.present_days} / ${record.total_working_days} Days` : '-')}
                                                 </span>
+                                                {stats && stats.missingCheckOutCount > 0 && (
+                                                    <span className="text-[10px] text-amber-600 dark:text-amber-400 font-medium block">
+                                                        {stats.missingCheckOutCount} missing check-out
+                                                    </span>
+                                                )}
                                             </div>
                                             <div>
                                                 <span className="text-[10px] uppercase font-semibold text-muted-foreground/70 block">Net Salary</span>
@@ -447,28 +538,28 @@ export function PayrollView() {
             <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
                 <DialogContent className="sm:max-w-[600px]">
                     <DialogHeader>
-                        <DialogTitle>manage Payroll</DialogTitle>
+                        <DialogTitle>Manage Payroll</DialogTitle>
                     </DialogHeader>
                     <div className="grid gap-4 py-4">
-                        <div className="grid grid-cols-2 gap-4">
-                            <div className="space-y-2">
-                                <Label>Base Salary</Label>
+                        <div className="grid grid-cols-3 gap-4">
+                            <div className="space-y-1">
+                                <Label className="text-xs text-muted-foreground">Base Salary</Label>
                                 <div className="text-lg font-semibold">₹{editPayroll.base_salary}</div>
                             </div>
-                            <div className="space-y-2">
-                                <Label>Net Salary (Calculated)</Label>
+                            <div className="space-y-1">
+                                <Label className="text-xs text-muted-foreground">Hourly Rate ({breakdown.shiftHours}h/day)</Label>
+                                <div className="text-lg font-semibold text-muted-foreground">₹{breakdown.hourlyRate.toFixed(2)}/hr</div>
+                            </div>
+                            <div className="space-y-1">
+                                <Label className="text-xs text-muted-foreground">Net Salary (Capped + OT)</Label>
                                 <div className="text-xl font-bold text-primary">₹{calculateNetSalary(editPayroll)}</div>
                             </div>
                         </div>
 
-                        <div className="grid grid-cols-5 gap-2 border p-3 rounded-md bg-muted/50 text-center">
+                        <div className="grid grid-cols-4 gap-2 border p-3 rounded-md bg-muted/50 text-center">
                             <div className="space-y-1">
                                 <Label className="text-muted-foreground text-[10px] uppercase">Present</Label>
                                 <div className="text-md font-semibold text-green-600">{breakdown.present}</div>
-                            </div>
-                            <div className="space-y-1">
-                                <Label className="text-muted-foreground text-[10px] uppercase">Leave</Label>
-                                <div className="text-md font-semibold text-blue-600">{breakdown.leave}</div>
                             </div>
                             <div className="space-y-1">
                                 <Label className="text-muted-foreground text-[10px] uppercase">Half Day</Label>
@@ -476,13 +567,23 @@ export function PayrollView() {
                             </div>
                             <div className="space-y-1">
                                 <Label className="text-muted-foreground text-[10px] uppercase">Absent</Label>
-                                <div className="text-md font-semibold text-red-600">{breakdown.absent}</div>
+                                <div className="text-md font-semibold text-red-600">{breakdown.absent + breakdown.leave}</div>
                             </div>
                             <div className="space-y-1 border-l pl-2">
-                                <Label className="text-muted-foreground text-[10px] uppercase font-bold">Payable Days</Label>
-                                <div className="text-lg font-bold">{breakdown.payableDays}</div>
+                                <Label className="text-muted-foreground text-[10px] uppercase font-bold">Worked Hours</Label>
+                                <div className="text-base font-bold">{breakdown.formattedWorkedHours}</div>
+                                <div className="text-[10px] text-muted-foreground">of {breakdown.expectedMonthlyHours}h</div>
                             </div>
                         </div>
+
+                        {breakdown.missingCheckOutCount > 0 && (
+                            <div className="flex items-center gap-2 text-xs text-amber-700 dark:text-amber-300 bg-amber-500/10 border border-amber-500/30 rounded-md p-2.5">
+                                <AlertCircle className="h-4 w-4 shrink-0" />
+                                <span>
+                                    {breakdown.missingCheckOutCount} day(s) have Check-In without Check-Out and are counted as 0h until regularized or updated in the calendar.
+                                </span>
+                            </div>
+                        )}
 
                         <div className="grid grid-cols-2 gap-4">
                             <div className="space-y-2">

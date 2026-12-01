@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { format } from "date-fns";
-import { Plus, Search, MoreHorizontal, Mail, Phone, Edit, Trash2, Shield, IndianRupee, Loader2 } from "lucide-react";
+import { Plus, Search, MoreHorizontal, Mail, Phone, Edit, Trash2, Shield, IndianRupee, Clock, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
@@ -71,6 +71,7 @@ export function StaffList() {
         password: '',
         status: 'active',
         salary: 0,
+        daily_shift_hours: 8,
         role_id: undefined,
         allow_login: false,
         join_date: format(new Date(), "yyyy-MM-dd")
@@ -157,6 +158,7 @@ export function StaffList() {
             role_id: member.role_id,
             status: member.status,
             salary: member.salary,
+            daily_shift_hours: member.daily_shift_hours ?? 8,
             email: member.email,
             allow_login: member.allow_login
         });
@@ -336,18 +338,37 @@ export function StaffList() {
                                     </div>
                                 </div>
 
-                                <div className="space-y-2">
-                                    <Label htmlFor="salary">Monthly Salary</Label>
-                                    <div className="relative">
-                                        <IndianRupee className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                                        <Input
-                                            id="salary"
-                                            type="number"
-                                            className="pl-9"
-                                            value={newStaff.salary || ''}
-                                            onChange={(e) => setNewStaff({ ...newStaff, salary: parseFloat(e.target.value) })}
-                                            placeholder="0.00"
-                                        />
+                                <div className="grid grid-cols-2 gap-4">
+                                    <div className="space-y-2">
+                                        <Label htmlFor="salary">Monthly Salary</Label>
+                                        <div className="relative">
+                                            <IndianRupee className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                                            <Input
+                                                id="salary"
+                                                type="number"
+                                                className="pl-9"
+                                                value={newStaff.salary || ''}
+                                                onChange={(e) => setNewStaff({ ...newStaff, salary: parseFloat(e.target.value) })}
+                                                placeholder="0.00"
+                                            />
+                                        </div>
+                                    </div>
+                                    <div className="space-y-2">
+                                        <Label htmlFor="daily_shift_hours">Daily Shift Hours</Label>
+                                        <div className="relative">
+                                            <Clock className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                                            <Input
+                                                id="daily_shift_hours"
+                                                type="number"
+                                                min={1}
+                                                max={24}
+                                                step={0.5}
+                                                className="pl-9"
+                                                value={newStaff.daily_shift_hours ?? 8}
+                                                onChange={(e) => setNewStaff({ ...newStaff, daily_shift_hours: parseFloat(e.target.value) || 8 })}
+                                                placeholder="8"
+                                            />
+                                        </div>
                                     </div>
                                 </div>
 
@@ -470,18 +491,37 @@ export function StaffList() {
                             </div>
                         </div>
 
-                        <div className="space-y-2">
-                            <Label htmlFor="edit_salary">Monthly Salary</Label>
-                            <div className="relative">
-                                <IndianRupee className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                                <Input
-                                    id="edit_salary"
-                                    type="number"
-                                    className="pl-9"
-                                    value={editStaff.salary || ''}
-                                    onChange={(e) => setEditStaff({ ...editStaff, salary: parseFloat(e.target.value) })}
-                                    placeholder="0.00"
-                                />
+                        <div className="grid grid-cols-2 gap-4">
+                            <div className="space-y-2">
+                                <Label htmlFor="edit_salary">Monthly Salary</Label>
+                                <div className="relative">
+                                    <IndianRupee className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                                    <Input
+                                        id="edit_salary"
+                                        type="number"
+                                        className="pl-9"
+                                        value={editStaff.salary || ''}
+                                        onChange={(e) => setEditStaff({ ...editStaff, salary: parseFloat(e.target.value) })}
+                                        placeholder="0.00"
+                                    />
+                                </div>
+                            </div>
+                            <div className="space-y-2">
+                                <Label htmlFor="edit_daily_shift_hours">Daily Shift Hours</Label>
+                                <div className="relative">
+                                    <Clock className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                                    <Input
+                                        id="edit_daily_shift_hours"
+                                        type="number"
+                                        min={1}
+                                        max={24}
+                                        step={0.5}
+                                        className="pl-9"
+                                        value={editStaff.daily_shift_hours ?? 8}
+                                        onChange={(e) => setEditStaff({ ...editStaff, daily_shift_hours: parseFloat(e.target.value) || 8 })}
+                                        placeholder="8"
+                                    />
+                                </div>
                             </div>
                         </div>
 
@@ -578,6 +618,7 @@ export function StaffList() {
                                 </span>
                                 <span className="ml-auto text-sm font-semibold text-primary">
                                     ₹{member.salary?.toLocaleString() || 0}/mo
+                                    <span className="text-xs font-normal text-muted-foreground ml-1">({member.daily_shift_hours ?? 8}h/day)</span>
                                 </span>
                             </div>
                         </CardContent>
