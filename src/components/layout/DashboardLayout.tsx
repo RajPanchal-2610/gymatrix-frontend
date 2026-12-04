@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { AppSidebar } from "./AppSidebar";
 import { TopBar } from "./TopBar";
+import { MobileBottomNav } from "./MobileBottomNav";
 import { cn } from "@/lib/utils";
 import { Outlet, useLocation } from "react-router-dom";
 import { useGym } from "@/hooks/useGym";
@@ -99,11 +100,17 @@ export function DashboardLayout({ children, title, hideSidebar = false }: Dashbo
             <span>This gym is inactive due to subscription limits. Please select an active gym or upgrade.</span>
           </div>
         )}
-        <main className="p-4 lg:p-6 animate-fade-in">
+        <main className={cn(
+          "p-4 lg:p-6 animate-fade-in overflow-x-hidden",
+          !hideSidebar && "pb-24 lg:pb-6"
+        )}>
           {children || <Outlet />}
         </main>
         <ConflictResolutionDialog />
       </div>
+
+      {/* Mobile App Bottom Navigation */}
+      {!hideSidebar && <MobileBottomNav />}
     </div>
   );
 }

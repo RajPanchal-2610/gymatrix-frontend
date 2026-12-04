@@ -118,6 +118,7 @@
 @layer base {
   html {
     font-size: 13px;
+    -webkit-tap-highlight-color: transparent;
   }
 
   * {
@@ -125,8 +126,9 @@
   }
 
   body {
-    @apply bg-background text-foreground antialiased;
+    @apply bg-background text-foreground antialiased overflow-x-hidden;
     font-family: 'Inter', system-ui, sans-serif;
+    overscroll-behavior-y: contain;
   }
 }
 
@@ -137,6 +139,27 @@
   }
   .scrollbar-none::-webkit-scrollbar {
     display: none;  /* Chrome, Safari and Opera */
+  }
+
+  .safe-top {
+    padding-top: env(safe-area-inset-top);
+  }
+
+  .safe-bottom {
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+
+  .touch-target {
+    min-height: 44px;
+    min-width: 44px;
+  }
+
+  .app-press {
+    @apply active:scale-95 transition-transform duration-100 select-none;
+  }
+
+  .chip-scroll {
+    @apply flex items-center gap-2 overflow-x-auto scrollbar-none snap-x snap-mandatory;
   }
 
   .glass {

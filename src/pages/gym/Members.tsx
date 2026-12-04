@@ -2929,6 +2929,22 @@ export default function Members() {
                         currentMembersCount={members.length}
                         gyms={gyms}
                     />
+
+                    {/* Mobile Floating Action Button for Add Member */}
+                    {hasPermission('add_members') && !isGymInactive && (
+                        <Button
+                            type="button"
+                            size="icon"
+                            aria-label="Add Member"
+                            onClick={() => {
+                                handleOpenDialog();
+                                setDialogOpen(true);
+                            }}
+                            className="lg:hidden fixed bottom-20 right-4 z-30 h-14 w-14 rounded-full gradient-primary shadow-glow app-press safe-bottom"
+                        >
+                            <Plus className="h-6 w-6 text-primary-foreground" />
+                        </Button>
+                    )}
                 </>
             )}
         </>

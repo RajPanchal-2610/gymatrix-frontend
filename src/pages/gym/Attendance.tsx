@@ -5,6 +5,7 @@ import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   Select,
@@ -266,8 +267,19 @@ export default function Attendance() {
           {/* Mobile Card View */}
           <div className="block md:hidden p-3 space-y-3 bg-muted/20">
             {loading ? (
-              <div className="py-8 text-center bg-card rounded-xl border border-border">
-                <Loader2 className="h-6 w-6 animate-spin mx-auto text-primary" />
+              <div className="space-y-3">
+                {[1, 2, 3].map((i) => (
+                  <div key={i} className="rounded-xl border border-border bg-card p-4 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-3">
+                        <Skeleton className="h-9 w-9 rounded-full" />
+                        <Skeleton className="h-4 w-28" />
+                      </div>
+                      <Skeleton className="h-5 w-16 rounded-full" />
+                    </div>
+                    <Skeleton className="h-12 w-full rounded-lg" />
+                  </div>
+                ))}
               </div>
             ) : filteredRecords.length === 0 ? (
               <div className="py-8 text-center text-muted-foreground text-sm bg-card rounded-xl border border-border">

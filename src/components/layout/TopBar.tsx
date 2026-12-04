@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
-import { useNavigate } from "react-router-dom";
-import { Bell, Sun, Moon, Menu, LogOut, User as UserIcon, Dumbbell, Shield, Download } from "lucide-react";
+import { useNavigate, useLocation } from "react-router-dom";
+import { Bell, Sun, Moon, Menu, ChevronLeft, LogOut, User as UserIcon, Dumbbell, Shield, Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -42,6 +42,10 @@ interface TopBarProps {
 export function TopBar({ onMenuClick, title = "Dashboard", hideMenuButton }: TopBarProps) {
   const { theme, toggleTheme } = useTheme();
   const navigate = useNavigate();
+  const location = useLocation();
+  const segments = location.pathname.split("/").filter(Boolean);
+  const isAdminRoute = location.pathname.startsWith("/admin");
+  const showMobileBack = isAdminRoute ? segments.length > 2 : segments.length > 1;
   const [userProfile, setUserProfile] = useState<{ full_name: string; email: string } | null>(null);
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
   const [showInstallDialog, setShowInstallDialog] = useState(false);
@@ -143,19 +147,29 @@ export function TopBar({ onMenuClick, title = "Dashboard", hideMenuButton }: Top
   };
 
   return (
-    <header className="h-16 border-b border-border bg-card/50 backdrop-blur-xl sticky top-0 z-30 flex items-center justify-between px-4 lg:px-6">
+    <header className="min-h-14 lg:h-16 safe-top border-b border-border bg-card/80 backdrop-blur-xl sticky top-0 z-30 flex items-center justify-between px-3 sm:px-4 lg:px-6">
       <div className="flex items-center gap-2 sm:gap-4 min-w-0">
-        {!hideMenuButton && (
+        {showMobileBack ? (
           <Button
             variant="ghost"
             size="icon"
-            className="lg:hidden shrink-0"
+            className="lg:hidden shrink-0 touch-target app-press -ml-1"
+            onClick={() => navigate(-1)}
+            aria-label="Go back"
+          >
+            <ChevronLeft className="h-5 w-5" />
+          </Button>
+        ) : !hideMenuButton ? (
+          <Button
+            variant="ghost"
+            size="icon"
+            className="hidden shrink-0"
             onClick={onMenuClick}
           >
             <Menu className="h-5 w-5" />
           </Button>
-        )}
-        <h1 className="text-lg sm:text-xl font-semibold text-foreground truncate max-w-[140px] min-[390px]:max-w-[200px] sm:max-w-none" title={title}>
+        ) : null}
+        <h1 className="text-base sm:text-xl font-semibold text-foreground truncate max-w-[160px] min-[390px]:max-w-[210px] sm:max-w-none" title={title}>
           {title}
         </h1>
       </div>

@@ -16,6 +16,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { Skeleton } from "@/components/ui/skeleton";
+import { cn } from "@/lib/utils";
 import { StatCard } from "@/components/dashboard/StatCard";
 import {
     Select,
@@ -213,29 +215,77 @@ export default function GymPayments() {
                         onChange={(e) => setSearchQuery(e.target.value)}
                     />
                 </div>
-                <Select value={statusFilter} onValueChange={setStatusFilter}>
-                    <SelectTrigger className="w-full sm:w-[150px]">
-                        <Filter className="h-4 w-4 mr-2" />
-                        <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                        <SelectItem value="all">All Status</SelectItem>
-                        <SelectItem value="paid">Paid</SelectItem>
-                        <SelectItem value="partial">Partial</SelectItem>
-                        <SelectItem value="unpaid">Unpaid</SelectItem>
-                    </SelectContent>
-                </Select>
-                <Select value={typeFilter} onValueChange={(val: any) => setTypeFilter(val)}>
-                    <SelectTrigger className="w-full sm:w-[180px]">
-                        <Filter className="h-4 w-4 mr-2" />
-                        <SelectValue placeholder="Payment Type" />
-                    </SelectTrigger>
-                    <SelectContent>
-                        <SelectItem value="all">All Payments</SelectItem>
-                        <SelectItem value="plan">Membership Plan</SelectItem>
-                        <SelectItem value="pt">PT Fee Only</SelectItem>
-                    </SelectContent>
-                </Select>
+                <div className="hidden sm:flex gap-3">
+                    <Select value={statusFilter} onValueChange={setStatusFilter}>
+                        <SelectTrigger className="w-[150px]">
+                            <Filter className="h-4 w-4 mr-2" />
+                            <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem value="all">All Status</SelectItem>
+                            <SelectItem value="paid">Paid</SelectItem>
+                            <SelectItem value="partial">Partial</SelectItem>
+                            <SelectItem value="unpaid">Unpaid</SelectItem>
+                        </SelectContent>
+                    </Select>
+                    <Select value={typeFilter} onValueChange={(val: any) => setTypeFilter(val)}>
+                        <SelectTrigger className="w-[180px]">
+                            <Filter className="h-4 w-4 mr-2" />
+                            <SelectValue placeholder="Payment Type" />
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem value="all">All Payments</SelectItem>
+                            <SelectItem value="plan">Membership Plan</SelectItem>
+                            <SelectItem value="pt">PT Fee Only</SelectItem>
+                        </SelectContent>
+                    </Select>
+                </div>
+
+                {/* Mobile Horizontal Filter Chips */}
+                <div className="flex sm:hidden flex-col gap-2">
+                    <div className="chip-scroll pb-0.5">
+                        {[
+                            { value: "all", label: "All Status" },
+                            { value: "paid", label: "Paid" },
+                            { value: "partial", label: "Partial" },
+                            { value: "unpaid", label: "Unpaid" },
+                        ].map((chip) => (
+                            <button
+                                key={chip.value}
+                                type="button"
+                                onClick={() => setStatusFilter(chip.value)}
+                                className={cn(
+                                    "snap-start shrink-0 px-3.5 py-1.5 rounded-full text-xs font-medium border app-press transition-colors",
+                                    statusFilter === chip.value
+                                        ? "bg-primary text-primary-foreground border-primary"
+                                        : "bg-card text-muted-foreground border-border"
+                                )}
+                            >
+                                {chip.label}
+                            </button>
+                        ))}
+                        <span className="h-4 w-px bg-border shrink-0 mx-0.5" />
+                        {[
+                            { value: "all", label: "All Types" },
+                            { value: "plan", label: "Plan" },
+                            { value: "pt", label: "PT Fee" },
+                        ].map((chip) => (
+                            <button
+                                key={`type-${chip.value}`}
+                                type="button"
+                                onClick={() => setTypeFilter(chip.value as any)}
+                                className={cn(
+                                    "snap-start shrink-0 px-3.5 py-1.5 rounded-full text-xs font-medium border app-press transition-colors",
+                                    typeFilter === chip.value
+                                        ? "bg-accent text-accent-foreground border-accent"
+                                        : "bg-card text-muted-foreground border-border"
+                                )}
+                            >
+                                {chip.label}
+                            </button>
+                        ))}
+                    </div>
+                </div>
             </div>
 
             <Card>
@@ -367,7 +417,18 @@ export default function GymPayments() {
                     {/* Mobile Cards View */}
                     <div className="block md:hidden p-3 space-y-3 bg-muted/20">
                         {loading ? (
-                            <div className="p-6 text-center text-muted-foreground bg-card rounded-xl border border-border">Loading...</div>
+                            <div className="space-y-3">
+                                {[1, 2, 3].map((i) => (
+                                    <div key={i} className="rounded-xl border border-border bg-card p-4 space-y-3">
+                                        <div className="flex justify-between items-center">
+                                            <Skeleton className="h-4 w-32" />
+                                            <Skeleton className="h-5 w-16 rounded-full" />
+                                        </div>
+                                        <Skeleton className="h-3 w-24" />
+                                        <Skeleton className="h-12 w-full rounded-lg" />
+                                    </div>
+                                ))}
+                            </div>
                         ) : filteredPayments.length === 0 ? (
                             <div className="p-6 text-center text-muted-foreground bg-card rounded-xl border border-border">No payments found</div>
                         ) : (
