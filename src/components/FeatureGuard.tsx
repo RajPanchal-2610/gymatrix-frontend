@@ -5,7 +5,7 @@ import { Loader2 } from 'lucide-react';
 
 interface FeatureGuardProps {
     children: ReactNode;
-    feature: string;
+    feature: string | string[];
     redirectTo?: string;
 }
 
@@ -20,7 +20,11 @@ export function FeatureGuard({ children, feature, redirectTo = "/" }: FeatureGua
         );
     }
 
-    if (!hasFeature(feature)) {
+    const allowed = Array.isArray(feature)
+        ? feature.some((f) => hasFeature(f))
+        : hasFeature(feature);
+
+    if (!allowed) {
         return <Navigate to={redirectTo} replace />;
     }
 

@@ -44,12 +44,20 @@ import {
   ArrowRight
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { usePermissions } from "@/contexts/PermissionsContext";
 import { attendanceService } from "@/services/attendanceService";
 import { GymStaffAttendanceRequest } from "@/types/gym";
 import { toast } from "sonner";
 import { format } from "date-fns";
 
 export function StaffAttendanceRequestsManager() {
+  const { hasPermission } = usePermissions();
+  const canReviewRequests =
+    hasPermission('review_punch_requests') ||
+    hasPermission('manage_staff_attendance') ||
+    hasPermission('mark_attendance') ||
+    hasPermission('edit_staff');
+
   const [requests, setRequests] = useState<GymStaffAttendanceRequest[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [statusFilter, setStatusFilter] = useState<string>("PENDING");
@@ -519,7 +527,7 @@ export function StaffAttendanceRequestsManager() {
                   )}
                 </div>
 
-                {req.status === 'PENDING' && (
+                {req.status === 'PENDING' && canReviewRequests && (
                   <div className="flex items-center sm:flex-col gap-2 shrink-0">
                     <Button
                       size="sm"

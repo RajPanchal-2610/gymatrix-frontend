@@ -33,17 +33,30 @@ export default function Attendance() {
   const [records, setRecords] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
+  const canViewPunchRequests =
+    hasPermission('view_punch_requests') ||
+    hasPermission('review_punch_requests') ||
+    hasPermission('view_staff_attendance') ||
+    hasPermission('manage_staff_attendance') ||
+    hasPermission('mark_attendance') ||
+    hasPermission('edit_staff');
+
+  const canManageQrConfig =
+    hasPermission('manage_attendance_qr') ||
+    hasPermission('manage_attendance') ||
+    hasPermission('edit_gym_settings');
+
   useEffect(() => {
     if (gymId) fetchAttendance();
   }, [gymId, selectedDate]);
 
   useEffect(() => {
-    if (gymId) {
+    if (gymId && canViewPunchRequests) {
       attendanceService.getAllStaffAttendanceRequests("PENDING")
         .then(res => setPendingStaffRequestsCount(Array.isArray(res) ? res.length : 0))
         .catch(() => {});
     }
-  }, [gymId, mainTab]);
+  }, [gymId, mainTab, canViewPunchRequests]);
 
   const fetchAttendance = async () => {
     setLoading(true);
@@ -96,18 +109,20 @@ export default function Attendance() {
               <UserCheck className="h-3.5 w-3.5" />
               <span>Member Attendance</span>
             </TabsTrigger>
-            <TabsTrigger value="staff-requests" className="text-xs font-semibold gap-1.5">
-              <CalendarClock className="h-3.5 w-3.5" />
-              <span>Staff Punch Requests</span>
-              {pendingStaffRequestsCount > 0 && (
-                <span className="ml-1 px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-amber-500/20 text-amber-600">
-                  {pendingStaffRequestsCount}
-                </span>
-              )}
-            </TabsTrigger>
+            {canViewPunchRequests && (
+              <TabsTrigger value="staff-requests" className="text-xs font-semibold gap-1.5">
+                <CalendarClock className="h-3.5 w-3.5" />
+                <span>Staff Punch Requests</span>
+                {pendingStaffRequestsCount > 0 && (
+                  <span className="ml-1 px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-amber-500/20 text-amber-600">
+                    {pendingStaffRequestsCount}
+                  </span>
+                )}
+              </TabsTrigger>
+            )}
           </TabsList>
 
-          {mainTab === "members" && <AttendanceQrConfigDialog gymId={gymId} />}
+          {mainTab === "members" && canManageQrConfig && <AttendanceQrConfigDialog gymId={gymId} />}
         </div>
       </div>
 

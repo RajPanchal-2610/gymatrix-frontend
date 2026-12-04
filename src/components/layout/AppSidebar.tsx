@@ -101,7 +101,7 @@ export function AppSidebar({ collapsed, onCollapsedChange }: AppSidebarProps) {
   const navigate = useNavigate();
   const isAdmin = location.pathname.startsWith("/admin");
   const { hasFeature, loading: subscriptionLoading } = useSubscription();
-  const { hasPermission, role } = usePermissions();
+  const { hasPermission, role, loading: permissionsLoading } = usePermissions();
   const { gyms, gymId, switchGym, refreshGyms } = useGym();
   const [createGymOpen, setCreateGymOpen] = useState(false);
   const [editingGym, setEditingGym] = useState<{ id: number; name: string } | null>(null);
@@ -170,15 +170,15 @@ export function AppSidebar({ collapsed, onCollapsedChange }: AppSidebarProps) {
 
     // Feature checks for Gym Admins (non-super-admin)
     if (!isAdmin) {
-      if (subscriptionLoading) return null;
+      if (subscriptionLoading || permissionsLoading) return null;
 
       // 1. Module Feature Checks
       if (item.title === "Members" && !hasFeature("Member Management")) return null;
       if (item.title === "Membership Plans" && !hasFeature("Membership Plans")) return null;
-      if (item.title === "Attendance" && !hasFeature("Access Control") && !hasFeature("Attendance") && !role?.isOwner && role?.name?.toLowerCase() !== "owner") return null;
+      if (item.title === "Attendance" && !hasFeature("Attendance")) return null;
       if (item.title === "Payments" && !hasFeature("Payments & Billing")) return null;
       if (item.title === "Inventory" && !hasFeature("Inventory Control")) return null;
-      if (item.title === "Staff & Trainers" && !hasFeature("Staff & HR")) return null;
+      if (item.title === "Staff & Trainers" && !hasFeature("staff")) return null;
       if (item.title === "Diet & Workout" && !hasFeature("Diet & Workout Plans")) return null;
       if (item.title === "Reports" && !hasFeature("Reports & Analytics")) return null;
       if (item.title === "Roles" && !hasFeature("Access Control")) return null;
@@ -189,6 +189,9 @@ export function AppSidebar({ collapsed, onCollapsedChange }: AppSidebarProps) {
       // 2. Permission checks (Secondary layer)
       if (item.title === "Members" && !hasPermission('view_members')) return null;
       if (item.title === "Membership Plans" && !hasPermission('view_membership_plans')) return null;
+      if (item.title === "Attendance" && !hasPermission('view_attendance')) return null;
+      if (item.title === "Pricing" && !role?.isOwner && role?.name?.toLowerCase() !== "owner") return null;
+      if (item.title === "Inventory" && !hasPermission('view_inventory')) return null;
       if (item.title === "Payments" && !hasPermission('view_payments')) return null;
       if (item.title === "Staff & Trainers" && !hasPermission('view_staff')) return null;
       if (item.title === "Roles" && !hasPermission('view_roles')) return null;
@@ -269,7 +272,15 @@ export function AppSidebar({ collapsed, onCollapsedChange }: AppSidebarProps) {
             )}
           </span>
           <span className="text-xs lg:text-[13px] text-muted-foreground font-medium leading-none mt-1">
-            {isAdmin ? "Super Admin" : (role?.name ? role.name.replace(/_/g, ' ') : "Gym Admin")}
+            {isAdmin
+              ? "Super Admin"
+              : permissionsLoading
+              ? "Loading..."
+              : role?.name
+              ? role.name.replace(/_/g, ' ')
+              : role?.isOwner
+              ? "Owner"
+              : "Staff"}
           </span>
         </div>
       )}

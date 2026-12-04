@@ -109,8 +109,10 @@ const App = () => (
                     } />
                     <Route path="/pricing" element={<Pricing />} />
                     <Route path="/attendance" element={
-                      <FeatureGuard feature="Access Control">
-                        <GymAttendance />
+                      <FeatureGuard feature="Attendance">
+                        <PermissionGuard permission="view_attendance">
+                          <GymAttendance />
+                        </PermissionGuard>
                       </FeatureGuard>
                     } />
                     <Route path="/payments" element={
@@ -122,11 +124,13 @@ const App = () => (
                     } />
                     <Route path="/inventory" element={
                       <FeatureGuard feature="Inventory Control">
-                        <GymInventory />
+                        <PermissionGuard permission="view_inventory">
+                          <GymInventory />
+                        </PermissionGuard>
                       </FeatureGuard>
                     } />
                     <Route path="/staff" element={
-                      <FeatureGuard feature="Staff & HR">
+                      <FeatureGuard feature="staff">
                         <PermissionGuard permission="view_staff">
                           <GymStaff />
                         </PermissionGuard>

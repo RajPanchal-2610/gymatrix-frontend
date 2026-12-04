@@ -48,10 +48,10 @@ const navModules: NavModule[] = [
   { title: "Members", url: "/members", description: "Manage members, subscriptions, check-ins, and history.", feature: "Member Management", permission: "view_members", icon: Users },
   { title: "Membership Plans", url: "/plans", description: "Configure membership durations, pricing, and trainers.", feature: "Membership Plans", permission: "view_membership_plans", icon: CreditCard },
   { title: "Pricing", url: "/pricing", description: "Upgrade or modify the subscription plan for Gymatrix.", icon: IndianRupee, hideForSuperAdmin: true },
-  { title: "Attendance", url: "/attendance", description: "Monitor active check-ins and check-in logs.", feature: "Access Control", icon: Calendar, hideForSuperAdmin: true },
+  { title: "Attendance", url: "/attendance", description: "Monitor active check-ins and check-in logs.", feature: "Attendance", permission: "view_attendance", icon: Calendar, hideForSuperAdmin: true },
   { title: "Payments", url: "/payments", description: "Record payments, track outstanding dues, and view receipts.", feature: "Payments & Billing", permission: "view_payments", icon: IndianRupee },
-  { title: "Inventory", url: "/inventory", description: "Track equipment, stocks, purchases, and maintenance logs.", feature: "Inventory Control", icon: Package, hideForSuperAdmin: true },
-  { title: "Staff & Trainers", url: "/staff", description: "Add trainers and gym managers, assign roles, and set payroll.", feature: "Staff & HR", permission: "view_staff", icon: UserCog, hideForSuperAdmin: true },
+  { title: "Inventory", url: "/inventory", description: "Track equipment, stocks, purchases, and maintenance logs.", feature: "Inventory Control", permission: "view_inventory", icon: Package, hideForSuperAdmin: true },
+  { title: "Staff & Trainers", url: "/staff", description: "Add trainers and gym managers, assign roles, and set payroll.", feature: "staff", permission: "view_staff", icon: UserCog, hideForSuperAdmin: true },
   { title: "Diet & Workout", url: "/diet-workout", description: "Create customized meal programs and workout routines.", feature: "Diet & Workout Plans", permission: "view_diet_workout_plans", icon: Apple, hideForSuperAdmin: true },
   { title: "Roles", url: "/roles", description: "Create custom permissions and access roles.", feature: "Access Control", permission: "view_roles", icon: Shield, hideForSuperAdmin: true },
   { title: "Reports", url: "/reports", description: "Analyze revenue collection and membership lifecycle trends.", feature: "Reports & Analytics", permission: "view_reports", icon: BarChart3 },
@@ -155,7 +155,7 @@ export function GlobalSearch() {
     try {
       // 1. Determine allowed searches based on permissions and subscription features
       const canSearchMembers = isAdmin || (hasPermission("view_members") && hasFeature("Member Management"));
-      const canSearchStaff = isAdmin || (hasPermission("view_staff") && hasFeature("Staff & HR"));
+      const canSearchStaff = isAdmin || (hasPermission("view_staff") && hasFeature("staff"));
       const canSearchPlans = isAdmin || (hasPermission("view_membership_plans") && hasFeature("Membership Plans"));
       const canSearchInventory = isAdmin || (hasPermission("view_inventory") && hasFeature("Inventory Control"));
       const canSearchTournaments = isAdmin || (hasPermission("view_tournaments") && hasFeature("Tournament"));
