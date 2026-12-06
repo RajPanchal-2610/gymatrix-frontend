@@ -23,6 +23,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useGym } from "@/hooks/useGym";
 import { useNotifications } from "@/hooks/useNotifications";
 import { usePermissions } from "@/contexts/PermissionsContext";
+import { resolveNotificationRoute } from "@/utils/notificationNavigation";
 import { 
   getNotificationPermission, 
   getExistingPushSubscription,
@@ -92,6 +93,7 @@ export default function Notifications() {
           </div>
         );
       case 'payment_received':
+      case 'payment':
         return (
           <div className="p-2.5 rounded-xl bg-emerald-500/10 text-emerald-500 dark:bg-emerald-500/15">
             <IndianRupee className="h-5 w-5" />
@@ -118,12 +120,10 @@ export default function Notifications() {
     if (!notif.is_read) {
       await markAsRead(notif.id);
     }
-    
-    // Navigate to respective dashboard sections
-    if (notif.type === 'new_member' || notif.type === 'membership_expiring') {
-      navigate('/members');
-    } else if (notif.type === 'payment_received' || notif.type === 'overdue_payment') {
-      navigate('/payments');
+
+    const route = await resolveNotificationRoute(notif);
+    if (route) {
+      navigate(route);
     }
   };
 
@@ -138,7 +138,7 @@ export default function Notifications() {
     if (activeTab === "unread") return !notif.is_read;
     if (activeTab === "read") return notif.is_read;
     if (activeTab === "members") return notif.type === "new_member" || notif.type === "membership_expiring";
-    if (activeTab === "payments") return notif.type === "payment_received" || notif.type === "overdue_payment";
+    if (activeTab === "payments") return notif.type === "payment_received" || notif.type === "overdue_payment" || notif.type === "payment";
     if (activeTab === "system") return notif.type === "system";
 
     return true;

@@ -1,5 +1,5 @@
 // Service Worker for Gymatrix PWA
-const CACHE_NAME = 'gymatrix-cache-v3';
+const CACHE_NAME = 'gymatrix-cache-v4';
 
 const STATIC_ASSETS = [
   '/',
@@ -8,6 +8,8 @@ const STATIC_ASSETS = [
   '/logo.png',
   '/pwa-192x192.png',
   '/pwa-512x512.png',
+  '/pwa-maskable-192x192.png',
+  '/pwa-maskable-512x512.png',
   '/favicon.ico'
 ];
 

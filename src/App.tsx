@@ -36,7 +36,6 @@ import MemberLogin from "./pages/member/MemberLogin";
 import MemberRegister from "./pages/member/MemberRegister";
 import MemberLayout from "./pages/member/MemberLayout";
 import MemberOverview from "./pages/member/MemberOverview";
-import MemberPass from "./pages/member/MemberPass";
 import MemberAttendance from "./pages/member/MemberAttendance";
 import MemberWorkouts from "./pages/member/MemberWorkouts";
 import MemberDiet from "./pages/member/MemberDiet";
@@ -220,7 +219,6 @@ const App = () => (
                 <Route path="/member" element={<MemberLayout />}>
                   <Route index element={<MemberOverview />} />
                   <Route path="dashboard" element={<MemberOverview />} />
-                  <Route path="pass" element={<MemberPass />} />
                   <Route path="attendance" element={<MemberAttendance />} />
                   <Route path="workouts" element={<MemberWorkouts />} />
                   <Route path="workout" element={<MemberWorkouts />} />

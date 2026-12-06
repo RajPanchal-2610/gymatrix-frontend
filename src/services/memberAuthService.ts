@@ -110,10 +110,18 @@ export const memberAuthService = {
 
     const data = await res.json();
     if (!res.ok) {
-      if (res.status === 401) {
+      const isGymBlocked =
+        res.status === 403 &&
+        (data.code === 'GYM_SUBSCRIPTION_INACTIVE' ||
+          data.code === 'GYM_INACTIVE' ||
+          data.code === 'GYM_NOT_FOUND');
+
+      if (res.status === 401 || isGymBlocked) {
         this.logout();
       }
-      throw new Error(data.error || 'Failed to fetch dashboard data');
+      const err: any = new Error(data.error || 'Failed to fetch dashboard data');
+      err.code = data.code;
+      throw err;
     }
 
     return data;

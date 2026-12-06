@@ -25,6 +25,7 @@ export interface Subscription {
     max_members: number;
     extra_gyms?: number;
     extra_members?: number;
+    extra_whatsapp_credits?: number;
     created_at?: string;
 }
 

@@ -1,7 +1,7 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import { parseISO } from "date-fns";
-import { Check, Loader2, Building2, Users, Calendar, Banknote, Plus, Minus, CreditCard, CornerDownRight, Download, Eye, FileText, AlertTriangle, MessageSquare, Send } from "lucide-react";
+import { Check, Loader2, Building2, Users, Calendar, Banknote, Plus, Minus, CreditCard, CornerDownRight, Download, Eye, FileText, AlertTriangle, MessageSquare, Send, History } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Checkbox } from "@/components/ui/checkbox";
 import { supabase } from "@/lib/supabase";
 import { toast } from "sonner";
@@ -122,6 +123,10 @@ export default function Pricing() {
     const [isExpired, setIsExpired] = useState(false);
     const [history, setHistory] = useState<SubscriptionHistoryRecord[]>([]);
     const [historyLoading, setHistoryLoading] = useState(false);
+    const [activeTab, setActiveTab] = useState<'plans' | 'extensions' | 'whatsapp' | 'history'>('plans');
+    const [historyTab, setHistoryTab] = useState<'all' | 'plans' | 'extensions' | 'whatsapp'>('all');
+    const [waHistory, setWaHistory] = useState<any[]>([]);
+    const [waHistoryLoading, setWaHistoryLoading] = useState(false);
     const { subscription, refreshSubscription } = useSubscription();
     const { gymId } = useGym();
     const [carryOverCredit, setCarryOverCredit] = useState<number>(0);
@@ -271,8 +276,10 @@ export default function Pricing() {
                         const verifyData = await verifyRes.json();
 
                         if (verifyRes.ok) {
-                            toast.success(`Success! Added ${pack.message_count.toLocaleString()} extra WhatsApp messages to your account.`);
+                            toast.success(`Success! Added ${pack.message_count.toLocaleString()} extra WhatsApp messages to your shared subscription balance.`);
                             fetchWaWallet();
+                            fetchWaHistory();
+                            refreshSubscription();
                         } else {
                             toast.error(verifyData.error || "Payment verification failed");
                         }
@@ -310,6 +317,7 @@ export default function Pricing() {
             await checkSubscription();
             fetchPlans();
             fetchHistory();
+            fetchWaHistory();
             fetchActiveUsage();
         };
         init();
@@ -352,6 +360,81 @@ export default function Pricing() {
             setHistoryLoading(false);
         }
     };
+
+    const fetchWaHistory = async () => {
+        try {
+            setWaHistoryLoading(true);
+            const { data: { user } } = await supabase.auth.getUser();
+            if (!user) return;
+
+            const response = await fetch(`${BACKEND_URL}/api/whatsapp/packs/history/${user.id}`);
+            if (!response.ok) throw new Error("Failed to fetch WhatsApp pack history");
+
+            const data = await response.json();
+            setWaHistory(Array.isArray(data) ? data : []);
+        } catch (error) {
+            console.error("Error fetching WhatsApp pack history:", error);
+        } finally {
+            setWaHistoryLoading(false);
+        }
+    };
+
+    const extensionHistory = useMemo(() => {
+        const items: any[] = [];
+        for (const sub of history) {
+            if (Array.isArray(sub.addons)) {
+                for (const addon of sub.addons) {
+                    items.push({
+                        ...addon,
+                        parentPlanName: sub.name,
+                        parentPeriod: sub.start_date && sub.end_date
+                            ? `${new Date(sub.start_date).toLocaleDateString()} → ${new Date(sub.end_date).toLocaleDateString()}`
+                            : 'N/A'
+                    });
+                }
+            }
+        }
+        return items.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+    }, [history]);
+
+    const allHistory = useMemo(() => {
+        const combined: any[] = [
+            ...history.map((r) => ({
+                uid: `plan-${r.id}`,
+                id: r.id,
+                category: 'Plan',
+                title: r.name,
+                details: `${r.max_gyms || 0} Gyms • ${r.max_members || 0} Members`,
+                amount: r.amount,
+                status: r.status,
+                created_at: r.created_at,
+                tx_id: r.tx_id
+            })),
+            ...extensionHistory.map((a) => ({
+                uid: `ext-${a.id}`,
+                id: a.id,
+                category: 'Extension',
+                title: a.name,
+                details: `Added to ${a.parentPlanName}`,
+                amount: a.amount,
+                status: 'active',
+                created_at: a.created_at,
+                tx_id: a.tx_id
+            })),
+            ...waHistory.map((w) => ({
+                uid: `wa-${w.id}`,
+                id: w.id,
+                category: 'WhatsApp',
+                title: w.pack_name,
+                details: `+${Number(w.messages_credited || 0).toLocaleString()} msgs (${w.gym_name || 'Account'})`,
+                amount: w.amount_paid,
+                status: w.status || 'active',
+                created_at: w.created_at,
+                tx_id: w.tx_id
+            }))
+        ];
+        return combined.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+    }, [history, extensionHistory, waHistory]);
 
     // Helper: Calculate credit from current active subscription
     const getCarryOverCredit = async () => {
@@ -828,9 +911,9 @@ export default function Pricing() {
             const data = await response.json();
 
             // Branding
-            const gymBranding = "Gymatrix Membership";
+            const gymBranding = "Gymatrix";
 
-            await pdfExportService.exportInvoice(data, gymBranding);
+            await pdfExportService.exportInvoice(data, gymBranding, getThemeColorHex());
             toast.success("Invoice downloaded!");
         } catch (error: any) {
             console.error("Download invoice error:", error);
@@ -890,41 +973,52 @@ export default function Pricing() {
                 </div>
             )}
 
-            <div className="flex flex-col items-center justify-center mb-10 text-center space-y-4">
+            <div className="flex flex-col items-center justify-center mb-8 text-center space-y-3">
                 <h2 className="text-3xl font-bold tracking-tight">Simple, transparent pricing</h2>
                 <p className="text-muted-foreground max-w-2xl">
-                    Choose the perfect plan for your gym business. Scale as you grow.
+                    Manage your subscription plan, extend gym & member limits, top up shared WhatsApp credits, and view billing history.
                 </p>
-                <div className="flex items-center space-x-4 mt-6 bg-secondary/50 p-1 rounded-full border border-border">
-                    <button
-                        onClick={() => setBillingInterval('month')}
-                        className={`px-6 py-2 rounded-full text-sm font-medium transition-all ${billingInterval === 'month'
-                            ? 'bg-background shadow-sm text-foreground'
-                            : 'text-muted-foreground hover:text-foreground'
-                            }`}
-                    >
-                        Monthly
-                    </button>
-                    <button
-                        onClick={() => setBillingInterval('year')}
-                        className={`px-6 py-2 rounded-full text-sm font-medium transition-all ${billingInterval === 'year'
-                            ? 'bg-background shadow-sm text-foreground'
-                            : 'text-muted-foreground hover:text-foreground'
-                            }`}
-                    >
-                        Yearly <span className="text-xs text-primary ml-1 font-normal">(Save ~20%)</span>
-                    </button>
-                </div>
             </div>
 
-            {/* Extend Limits Section */}
-            {subscription && subscription.status?.toLowerCase() !== 'trial' && extensionPricing.length > 0 && (
-                <div className="max-w-7xl mx-auto mb-16 px-4">
-                    <div className="flex items-center gap-2 mb-6">
-                        <Plus className="h-6 w-6 text-primary" />
-                        <h3 className="text-2xl font-bold tracking-tight">Extend Your Limits</h3>
-                    </div>
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+            <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as any)} className="w-full">
+                <div className="flex justify-center mb-10">
+                    <TabsList className="grid w-full max-w-2xl grid-cols-2 sm:grid-cols-4 h-auto p-1.5 gap-1">
+                        <TabsTrigger value="plans" className="py-2 text-xs sm:text-sm font-medium">
+                            Plans
+                        </TabsTrigger>
+                        <TabsTrigger value="extensions" className="py-2 text-xs sm:text-sm font-medium">
+                            Plan Extensions
+                        </TabsTrigger>
+                        <TabsTrigger value="whatsapp" className="py-2 text-xs sm:text-sm font-medium">
+                            WhatsApp Credits
+                        </TabsTrigger>
+                        <TabsTrigger value="history" className="py-2 text-xs sm:text-sm font-medium">
+                            Billing & History
+                        </TabsTrigger>
+                    </TabsList>
+                </div>
+
+                {activeTab === 'extensions' && (
+                <div className="mt-0">
+                    {subscription && subscription.status?.toLowerCase() !== 'trial' && extensionPricing.length > 0 ? (
+                        <div className="max-w-7xl mx-auto mb-12">
+                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6">
+                                <div>
+                                    <div className="flex items-center gap-2">
+                                        <Plus className="h-6 w-6 text-primary" />
+                                        <h3 className="text-2xl font-bold tracking-tight">Extend Your Limits</h3>
+                                    </div>
+                                    <p className="text-sm text-muted-foreground mt-1">
+                                        Add extra gym branches or member slots pro-rated to your current subscription end date.
+                                    </p>
+                                </div>
+                                <div className="flex items-center gap-3 text-xs bg-muted/50 px-4 py-2 rounded-xl border border-border">
+                                    <span><strong>Current Max Gyms:</strong> {subscription.max_gyms}</span>
+                                    <span className="text-border">|</span>
+                                    <span><strong>Current Max Members:</strong> {subscription.max_members}</span>
+                                </div>
+                            </div>
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
                         {extensionPricing.map((price) => {
                             const isGym = (price.type || '').toLowerCase().startsWith('gym');
                             const currentQty = extensionQtys[price.id] !== undefined ? extensionQtys[price.id] : price.unit_quantity;
@@ -1054,12 +1148,29 @@ export default function Pricing() {
                             );
                         })}
                     </div>
-                    <Separator className="mt-16" />
                 </div>
-            )}
+            ) : activeTab === 'extensions' ? (
+                <Card className="max-w-2xl mx-auto border-border/60 text-center py-10 px-6">
+                    <CardHeader>
+                        <CardTitle>Plan Extensions Unavailable</CardTitle>
+                        <CardDescription>
+                            Extra gyms and extra members can be added once you have an active paid subscription plan.
+                        </CardDescription>
+                    </CardHeader>
+                    <CardFooter className="justify-center">
+                        <Button onClick={() => setActiveTab('plans')} className="gradient-primary">
+                            View Subscription Plans
+                        </Button>
+                    </CardFooter>
+                </Card>
+            ) : null}
+                </div>
+                )}
 
-            {subscription && (
-                <div className="max-w-4xl mx-auto mb-10 w-full">
+                {activeTab === 'plans' && (
+                <div className="mt-0 mb-12">
+                    {subscription && (
+                        <div className="max-w-4xl mx-auto mb-8 w-full">
                     <Card className="border-primary/50 bg-primary/5">
                         <CardHeader className="pb-3 text-center sm:text-left">
                             <CardTitle className="flex flex-col sm:flex-row items-center gap-2">
@@ -1088,9 +1199,161 @@ export default function Pricing() {
                 </div>
             )}
 
+                    <div className="flex justify-center mb-10">
+                        <div className="flex items-center space-x-4 bg-secondary/50 p-1 rounded-full border border-border">
+                            <button
+                                onClick={() => setBillingInterval('month')}
+                                className={`px-6 py-2 rounded-full text-sm font-medium transition-all ${billingInterval === 'month'
+                                    ? 'bg-background shadow-sm text-foreground'
+                                    : 'text-muted-foreground hover:text-foreground'
+                                    }`}
+                            >
+                                Monthly
+                            </button>
+                            <button
+                                onClick={() => setBillingInterval('year')}
+                                className={`px-6 py-2 rounded-full text-sm font-medium transition-all ${billingInterval === 'year'
+                                    ? 'bg-background shadow-sm text-foreground'
+                                    : 'text-muted-foreground hover:text-foreground'
+                                    }`}
+                            >
+                                Yearly <span className="text-xs text-primary ml-1 font-normal">(Save ~20%)</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    {loading ? (
+                        <div className="flex justify-center items-center h-64">
+                            <Loader2 className="h-8 w-8 animate-spin text-primary" />
+                        </div>
+                    ) : plans.length === 0 ? (
+                        <div className="text-center py-12">
+                            <p className="text-muted-foreground">No subscription plans available at the moment.</p>
+                        </div>
+                    ) : (
+                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8 max-w-7xl mx-auto">
+                            {plans.map((plan) => {
+                                const price = plan.plan_prices.find(
+                                    p => p.duration_unit === billingInterval
+                                );
+
+                                if (!price && plan.plan_prices.length === 0) return null;
+                                if (!price) return null;
+
+                                return (
+                                    <Card
+                                        key={plan.id}
+                                        className={`relative flex flex-col hover:shadow-xl transition-all duration-300 border-border/50 ${plan.name.toLowerCase().includes('pro') ? 'border-primary/50 shadow-lg shadow-primary/5 ring-1 ring-primary/20' : ''
+                                            } ${isPlanDowngrade(plan) ? 'border-destructive/40' : ''}`}
+                                    >
+                                        {plan.name.toLowerCase().includes('pro') && (
+                                            <div className="absolute -top-4 left-1/2 -translate-x-1/2">
+                                                <Badge className="gradient-primary text-primary-foreground px-4 py-1 text-xs">
+                                                    Most Popular
+                                                </Badge>
+                                            </div>
+                                        )}
+                                        <CardHeader>
+                                            <div className="flex justify-between items-start gap-2">
+                                                <CardTitle className="text-2xl font-bold">{plan.name}</CardTitle>
+                                                {subscription?.plan_id === plan.id && subscription?.status?.toLowerCase() === 'active' && (
+                                                    <Badge variant="outline" className="bg-emerald-50 text-emerald-700 border-emerald-200">Current Plan</Badge>
+                                                )}
+                                            </div>
+                                            <CardDescription>{plan.description}</CardDescription>
+                                        </CardHeader>
+                                        <CardContent className="flex-1 space-y-6">
+                                            <div className="flex items-baseline gap-1">
+                                                <span className="text-4xl font-extrabold">₹{price.price.toLocaleString()}</span>
+                                                <span className="text-muted-foreground text-sm">/{price.duration_value} {price.duration_unit}</span>
+                                            </div>
+
+                                            <div className="space-y-3 text-sm">
+                                                <div className="flex items-center gap-2 font-medium">
+                                                    <Building2 className="h-4 w-4 text-primary" />
+                                                    <span>Up to {plan.max_gyms} {plan.max_gyms === 1 ? 'Gym' : 'Gyms'}</span>
+                                                </div>
+                                                <div className="flex items-center gap-2 font-medium">
+                                                    <Users className="h-4 w-4 text-primary" />
+                                                    <span>Up to {plan.max_members.toLocaleString()} Members</span>
+                                                </div>
+                                                {(plan.whatsapp_quota_monthly || plan.whatsapp_quota_yearly) && (
+                                                    <div className="flex items-center gap-2 font-medium text-emerald-600 dark:text-emerald-400">
+                                                        <MessageSquare className="h-4 w-4" />
+                                                        <span>
+                                                            {billingInterval === 'year'
+                                                                ? `${(plan.whatsapp_quota_yearly || (plan.whatsapp_quota_monthly || 0) * 12).toLocaleString()} WhatsApp msgs/yr`
+                                                                : `${(plan.whatsapp_quota_monthly || 0).toLocaleString()} WhatsApp msgs/mo`}
+                                                        </span>
+                                                    </div>
+                                                )}
+                                                <Separator />
+                                                <div className="space-y-2.5 pt-1">
+                                                    {plan.plan_features
+                                                        ?.filter(pf => pf.value !== 'false')
+                                                        .map((pf) => (
+                                                            <div key={pf.id} className="flex flex-col gap-1 text-sm pt-1">
+                                                                <div className="flex items-center gap-3">
+                                                                    <div className="h-7 w-7 rounded-full bg-primary/10 flex items-center justify-center flex-shrink-0">
+                                                                        <Check className="h-4 w-4 text-primary" />
+                                                                    </div>
+                                                                    <div className="flex flex-col">
+                                                                        <p className="font-medium text-foreground">
+                                                                            {pf.features?.name}
+                                                                            {pf.features?.feature_type === 'LIMIT' && pf.value !== 'true' && (
+                                                                                <span className="text-primary font-bold ml-1">({pf.value})</span>
+                                                                            )}
+                                                                        </p>
+                                                                        {pf.features?.description && (
+                                                                            <p className="text-xs text-muted-foreground">{pf.features.description}</p>
+                                                                        )}
+                                                                    </div>
+                                                                </div>
+                                                            </div>
+                                                        ))}
+                                                </div>
+                                            </div>
+                                        </CardContent>
+                                        <CardFooter className="pt-4">
+                                            {(() => {
+                                                const isDowngrade = isPlanDowngrade(plan);
+                                                const isCurrentPlan = subscription?.plan_id === plan.id && subscription.status?.toLowerCase() === 'active';
+                                                const isDisabled = isCurrentPlan || isDowngrade;
+
+                                                return (
+                                                    <div className="w-full relative group">
+                                                        <Button
+                                                            className={`w-full ${plan.name.toLowerCase().includes('pro') && !isDowngrade ? 'gradient-primary shadow-glow' : ''}`}
+                                                            variant={plan.name.toLowerCase().includes('pro') && !isDowngrade ? 'default' : 'outline'}
+                                                            onClick={() => handleSubscribe(plan, price)}
+                                                            disabled={isDisabled}
+                                                        >
+                                                            {isCurrentPlan ? 'Current Plan' : isDowngrade ? 'Downgrade Plan' : 'Purchase Plan'}
+                                                        </Button>
+                                                        {isDowngrade && (
+                                                            <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 hidden group-hover:block z-10">
+                                                                <div className="bg-destructive text-white text-xs px-3 py-2 rounded shadow-lg whitespace-nowrap">
+                                                                    Cannot downgrade while current plan is active
+                                                                </div>
+                                                            </div>
+                                                        )}
+                                                    </div>
+                                                );
+                                            })()}
+                                        </CardFooter>
+                                    </Card>
+                                );
+                            })}
+                        </div>
+                    )}
+                </div>
+                )}
+
+                {activeTab === 'whatsapp' && (
+                <div className="mt-0">
             {/* WhatsApp Messaging Quota & Add-on Packs Store (Monthly & Yearly) */}
-            <div className="max-w-7xl mx-auto mb-16 w-full">
-                <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
+            <div className="max-w-7xl mx-auto mb-12 w-full">
+                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5 mb-8">
                     <div>
                         <div className="flex items-center gap-2">
                             <div className="p-2 rounded-xl bg-emerald-500/10 text-emerald-500">
@@ -1107,22 +1370,22 @@ export default function Pricing() {
 
                     {/* Wallet Summary */}
                     {waWallet && (
-                        <div className="flex flex-wrap items-center gap-3 bg-card border border-border/70 p-3 rounded-2xl shadow-sm">
-                            <div className="text-right sm:text-left pr-3 border-r border-border/50">
-                                <span className="text-[10px] uppercase font-bold text-muted-foreground tracking-wider block">Plan Allowance</span>
-                                <span className="text-sm font-extrabold text-foreground">
-                                    {waWallet.plan_quota_used} / {waWallet.plan_monthly_quota} used
+                        <div className="grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-border/60 bg-card border border-border/70 rounded-2xl shadow-sm shrink-0 overflow-hidden">
+                            <div className="px-5 py-3.5 flex flex-col justify-center">
+                                <span className="text-[10px] uppercase font-bold text-muted-foreground tracking-wider whitespace-nowrap">Plan Allowance</span>
+                                <span className="text-base font-extrabold text-foreground mt-0.5 whitespace-nowrap">
+                                    {waWallet.plan_quota_used} / {waWallet.plan_monthly_quota} <span className="text-xs font-medium text-muted-foreground">used</span>
                                 </span>
                             </div>
-                            <div className="text-right sm:text-left pr-3 border-r border-border/50">
-                                <span className="text-[10px] uppercase font-bold text-muted-foreground tracking-wider block">Extra Credits</span>
-                                <span className="text-sm font-extrabold text-amber-500">
-                                    +{Number(waWallet.addon_credits_balance || 0).toLocaleString()}
+                            <div className="px-5 py-3.5 flex flex-col justify-center">
+                                <span className="text-[10px] uppercase font-bold text-muted-foreground tracking-wider whitespace-nowrap">Shared Extra Credits</span>
+                                <span className="text-base font-extrabold text-amber-500 mt-0.5 whitespace-nowrap">
+                                    +{Number(waWallet.addon_credits_balance || 0).toLocaleString()} <span className="text-xs font-medium text-amber-500/80">msgs</span>
                                 </span>
                             </div>
-                            <div className="text-right sm:text-left">
-                                <span className="text-[10px] uppercase font-bold text-muted-foreground tracking-wider block">Total Available</span>
-                                <span className="text-base font-black text-emerald-600 dark:text-emerald-400">
+                            <div className="px-5 py-3.5 flex flex-col justify-center bg-emerald-500/5">
+                                <span className="text-[10px] uppercase font-bold text-emerald-700/80 dark:text-emerald-400/80 tracking-wider whitespace-nowrap">Total Available</span>
+                                <span className="text-lg font-black text-emerald-600 dark:text-emerald-400 mt-0.5 whitespace-nowrap">
                                     {(Math.max(0, (waWallet.plan_monthly_quota || 0) - (waWallet.plan_quota_used || 0)) + (waWallet.addon_credits_balance || 0)).toLocaleString()} msgs
                                 </span>
                             </div>
@@ -1202,159 +1465,420 @@ export default function Pricing() {
                         </div>
                     </div>
                 )}
-                <Separator className="mt-12" />
             </div>
-
-            {loading ? (
-                <div className="flex justify-center items-center h-64">
-                    <Loader2 className="h-8 w-8 animate-spin text-primary" />
                 </div>
-            ) : plans.length === 0 ? (
-                <div className="text-center py-12">
-                    <p className="text-muted-foreground">No subscription plans available at the moment.</p>
-                </div>
-            ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8 max-w-7xl mx-auto">
-                    {plans.map((plan) => {
-                        const price = plan.plan_prices.find(
-                            p => p.duration_unit === billingInterval
-                        );
+                )}
 
-                        // If plan doesn't have a price for selected interval, display alternative or N/A
-                        if (!price && plan.plan_prices.length === 0) return null;
+                {activeTab === 'history' && (
+                <div className="mt-0">
+                    <div className="max-w-7xl mx-auto mb-10">
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
+                            <div className="flex items-center gap-2">
+                                <History className="h-6 w-6 text-primary" />
+                                <h3 className="text-2xl font-bold tracking-tight">Billing & History</h3>
+                            </div>
+                            <Tabs value={historyTab} onValueChange={(v) => setHistoryTab(v as any)}>
+                                <TabsList className="grid grid-cols-4 h-auto p-1 gap-1">
+                                    <TabsTrigger value="all" className="text-xs px-3 py-1.5">
+                                        All ({allHistory.length})
+                                    </TabsTrigger>
+                                    <TabsTrigger value="plans" className="text-xs px-3 py-1.5">
+                                        Plans ({history.length})
+                                    </TabsTrigger>
+                                    <TabsTrigger value="extensions" className="text-xs px-3 py-1.5">
+                                        Plan Extensions ({extensionHistory.length})
+                                    </TabsTrigger>
+                                    <TabsTrigger value="whatsapp" className="text-xs px-3 py-1.5">
+                                        WhatsApp Credits ({waHistory.length})
+                                    </TabsTrigger>
+                                </TabsList>
+                            </Tabs>
+                        </div>
 
-                        // Logic to find a display price if exact interval match is missing but others exist?
-                        // For now, let's just show if it matches, to avoid confusion.
-                        if (!price) return null;
 
-                        return (
-                            <Card
-                                key={plan.id}
-                                className={`relative flex flex-col hover:shadow-xl transition-all duration-300 border-border/50 ${plan.name.toLowerCase().includes('pro') ? 'border-primary/50 shadow-lg shadow-primary/5 ring-1 ring-primary/20' : ''
-                                    } ${isPlanDowngrade(plan) ? 'border-destructive/40' : ''}`}
-                            >
-                                {plan.name.toLowerCase().includes('pro') && (
-                                    <div className="absolute -top-4 left-1/2 -translate-x-1/2">
-                                        <Badge className="gradient-primary text-primary-foreground px-4 py-1 text-xs">
-                                            Most Popular
-                                        </Badge>
-                                    </div>
-                                )}
-                                {isPlanDowngrade(plan) && (
-                                    <div className="absolute -top-4 right-4">
-                                        <Badge className="bg-destructive/10 text-destructive border border-destructive/20 hover:bg-destructive/10 text-xs">
-                                            Lower Tier
-                                        </Badge>
-                                    </div>
-                                )}
-
-                                <CardHeader>
-                                    <CardTitle className="text-xl">{plan.name}</CardTitle>
-                                    <CardDescription>{plan.description}</CardDescription>
-                                </CardHeader>
-
-                                <CardContent className="flex-1 space-y-6">
-                                    <div className="flex items-baseline gap-1">
-                                        <span className="text-4xl font-bold">
-                                            ₹{price.price}
-                                        </span>
-                                        <span className="text-muted-foreground font-medium">
-                                            /{billingInterval}
-                                        </span>
-                                    </div>
-
-                                    <div className="space-y-3">
-                                        <div className="flex items-center gap-3 text-sm">
-                                            <div className="h-8 w-8 rounded-full bg-primary/10 flex items-center justify-center flex-shrink-0">
-                                                <Building2 className="h-4 w-4 text-primary" />
-                                            </div>
-                                            <div>
-                                                <p className="font-medium text-foreground">Manage {plan.max_gyms} Gym{plan.max_gyms > 1 ? 's' : ''}</p>
-                                                <p className="text-xs text-muted-foreground">Multi-location support</p>
-                                            </div>
-                                        </div>
-
-                                        <div className="flex items-center gap-3 text-sm">
-                                            <div className="h-8 w-8 rounded-full bg-primary/10 flex items-center justify-center flex-shrink-0">
-                                                <Users className="h-4 w-4 text-primary" />
-                                            </div>
-                                            <div>
-                                                <p className="font-medium text-foreground">Up to {plan.max_members} Members</p>
-                                                <p className="text-xs text-muted-foreground">Active member capacity</p>
-                                            </div>
-                                        </div>
-
-                                        <div className="flex items-center gap-3 text-sm">
-                                            <div className="h-8 w-8 rounded-full bg-emerald-500/10 flex items-center justify-center flex-shrink-0">
-                                                <MessageSquare className="h-4 w-4 text-emerald-500" />
-                                            </div>
-                                            <div>
-                                                <p className="font-medium text-foreground">
-                                                    {billingInterval === 'year'
-                                                        ? `${plan.whatsapp_quota_yearly ?? ((plan.whatsapp_quota_monthly ?? 100) * 12)} WhatsApp Msgs / yr`
-                                                        : `${plan.whatsapp_quota_monthly ?? 100} WhatsApp Msgs / mo`}
-                                                </p>
-                                                <p className="text-xs text-muted-foreground">Automated welcome, expiry & dues</p>
-                                            </div>
-                                        </div>
-
-                                        {plan.plan_features
-                                            ?.filter(pf => pf.value !== 'false')
-                                            .map((pf) => (
-                                                <div key={pf.id} className="flex flex-col gap-1 text-sm pt-2">
-                                                    <div className="flex items-center gap-3">
-                                                        <div className="h-8 w-8 rounded-full bg-primary/10 flex items-center justify-center flex-shrink-0">
-                                                            <Check className="h-4 w-4 text-primary" />
-                                                        </div>
-                                                        <div className="flex flex-col">
-                                                            <p className="font-medium text-foreground">
-                                                                {pf.features.name}
-                                                                {pf.features.feature_type === 'LIMIT' && pf.value !== 'true' && (
-                                                                    <span className="text-primary font-bold ml-1">({pf.value})</span>
+                        {historyTab === 'all' && (
+                            <Card className="border-border/50 overflow-hidden shadow-sm">
+                                <CardContent className="p-0">
+                                    <div className="hidden md:block overflow-x-auto">
+                                        <table className="w-full text-sm text-left">
+                                            <thead className="bg-muted/50 text-muted-foreground font-medium border-b border-border">
+                                                <tr>
+                                                    <th className="px-6 py-4">Item</th>
+                                                    <th className="px-6 py-4">Type</th>
+                                                    <th className="px-6 py-4">Details</th>
+                                                    <th className="px-6 py-4">Amount</th>
+                                                    <th className="px-6 py-4">Status</th>
+                                                    <th className="px-6 py-4">Date</th>
+                                                    <th className="px-6 py-4 text-right">Actions</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody className="divide-y divide-border">
+                                                {historyLoading && waHistoryLoading ? (
+                                                    <tr>
+                                                        <td colSpan={7} className="px-6 py-10 text-center text-muted-foreground">Loading billing history...</td>
+                                                    </tr>
+                                                ) : allHistory.length === 0 ? (
+                                                    <tr>
+                                                        <td colSpan={7} className="px-6 py-10 text-center text-muted-foreground">No billing history found.</td>
+                                                    </tr>
+                                                ) : (
+                                                    allHistory.map((item) => (
+                                                        <tr key={item.uid} className="hover:bg-muted/30 transition-colors">
+                                                            <td className="px-6 py-4 font-semibold text-foreground">{item.title}</td>
+                                                            <td className="px-6 py-4">
+                                                                <Badge variant="outline" className="text-xs">
+                                                                    {item.category}
+                                                                </Badge>
+                                                            </td>
+                                                            <td className="px-6 py-4 text-muted-foreground">{item.details}</td>
+                                                            <td className="px-6 py-4 font-medium">₹{Number(item.amount || 0).toLocaleString()}</td>
+                                                            <td className="px-6 py-4">
+                                                                <Badge
+                                                                    variant={String(item.status).toLowerCase() === 'active' ? 'default' : String(item.status).toLowerCase() === 'expired' ? 'destructive' : 'secondary'}
+                                                                    className={String(item.status).toLowerCase() === 'active' ? 'bg-emerald-100 text-emerald-800 border-none' : ''}
+                                                                >
+                                                                    {String(item.status).charAt(0).toUpperCase() + String(item.status).slice(1)}
+                                                                </Badge>
+                                                            </td>
+                                                            <td className="px-6 py-4 text-muted-foreground">{new Date(item.created_at).toLocaleDateString()}</td>
+                                                            <td className="px-6 py-4 text-right">
+                                                                {item.tx_id ? (
+                                                                    <Button
+                                                                        variant="ghost"
+                                                                        size="sm"
+                                                                        className="h-8 gap-1.5 text-primary hover:text-primary hover:bg-primary/10"
+                                                                        onClick={() => handleDownloadInvoice(item)}
+                                                                        disabled={downloadingInvoice === item.id}
+                                                                    >
+                                                                        {downloadingInvoice === item.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
+                                                                        Invoice
+                                                                    </Button>
+                                                                ) : (
+                                                                    <span className="text-xs text-muted-foreground italic">N/A</span>
                                                                 )}
-                                                            </p>
-                                                            {pf.features.description && (
-                                                                <p className="text-xs text-muted-foreground">{pf.features.description}</p>
-                                                            )}
-                                                        </div>
+                                                            </td>
+                                                        </tr>
+                                                    ))
+                                                )}
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                    <div className="block md:hidden p-3 space-y-3 bg-muted/20">
+                                        {allHistory.length === 0 ? (
+                                            <div className="p-8 text-center text-muted-foreground">No billing history found.</div>
+                                        ) : (
+                                            allHistory.map((item) => (
+                                                <div key={item.uid} className="bg-card p-4 rounded-xl border border-border/80 space-y-2">
+                                                    <div className="flex justify-between items-center">
+                                                        <span className="font-bold">{item.title}</span>
+                                                        <Badge variant="outline" className="text-xs">{item.category}</Badge>
                                                     </div>
+                                                    <div className="text-xs text-muted-foreground">
+                                                        ₹{Number(item.amount || 0).toLocaleString()} • {item.details}
+                                                    </div>
+                                                    <div className="text-xs text-muted-foreground">
+                                                        {new Date(item.created_at).toLocaleDateString()}
+                                                    </div>
+                                                    {item.tx_id && (
+                                                        <Button variant="outline" size="sm" className="h-8 text-xs gap-1.5" onClick={() => handleDownloadInvoice(item)} disabled={downloadingInvoice === item.id}>
+                                                            <Download className="h-3.5 w-3.5" />
+                                                            Download Invoice
+                                                        </Button>
+                                                    )}
                                                 </div>
-                                            ))}
+                                            ))
+                                        )}
                                     </div>
                                 </CardContent>
-
-                                <CardFooter className="pt-4">
-                                    {(() => {
-                                        const isDowngrade = isPlanDowngrade(plan);
-                                        const isCurrentPlan = subscription?.plan_id === plan.id && subscription.status?.toLowerCase() === 'active';
-                                        const isDisabled = isCurrentPlan || isDowngrade;
-
-                                        return (
-                                            <div className="w-full relative group">
-                                                <Button
-                                                    className={`w-full ${plan.name.toLowerCase().includes('pro') && !isDowngrade ? 'gradient-primary shadow-glow' : ''}`}
-                                                    variant={plan.name.toLowerCase().includes('pro') && !isDowngrade ? 'default' : 'outline'}
-                                                    onClick={() => handleSubscribe(plan, price)}
-                                                    disabled={isDisabled}
-                                                >
-                                                    {isCurrentPlan ? 'Current Plan' : isDowngrade ? 'Downgrade Plan' : 'Purchase Plan'}
-                                                </Button>
-                                                {isDowngrade && (
-                                                    <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 hidden group-hover:block z-10">
-                                                        <div className="bg-destructive text-white text-xs px-3 py-2 rounded shadow-lg whitespace-nowrap">
-                                                            Cannot downgrade while current plan is active
-                                                        </div>
-                                                    </div>
-                                                )}
-                                            </div>
-                                        );
-                                    })()}
-                                </CardFooter>
                             </Card>
-                        );
-                    })}
+                        )}
+
+                        {historyTab === 'plans' && (
+                            <Card className="border-border/50 overflow-hidden shadow-sm">
+                                <CardContent className="p-0">
+                                    <div className="hidden md:block overflow-x-auto">
+                                        <table className="w-full text-sm text-left">
+                                            <thead className="bg-muted/50 text-muted-foreground font-medium border-b border-border">
+                                                <tr>
+                                                    <th className="px-6 py-4">Plan</th>
+                                                    <th className="px-6 py-4 text-center">Limits</th>
+                                                    <th className="px-6 py-4">Duration</th>
+                                                    <th className="px-6 py-4">Amount</th>
+                                                    <th className="px-6 py-4">Period</th>
+                                                    <th className="px-6 py-4">Status</th>
+                                                    <th className="px-6 py-4">Date</th>
+                                                    <th className="px-6 py-4 text-right">Actions</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody className="divide-y divide-border">
+                                                {historyLoading ? (
+                                                    <tr>
+                                                        <td colSpan={8} className="px-6 py-10 text-center">
+                                                            <div className="flex items-center justify-center gap-2 text-muted-foreground">
+                                                                <Loader2 className="h-4 w-4 animate-spin" />
+                                                                Loading plan history...
+                                                            </div>
+                                                        </td>
+                                                    </tr>
+                                                ) : history.length === 0 ? (
+                                                    <tr>
+                                                        <td colSpan={8} className="px-6 py-10 text-center text-muted-foreground">
+                                                            No subscription plan history found.
+                                                        </td>
+                                                    </tr>
+                                                ) : (
+                                                    history.map((record) => (
+                                                        <tr key={record.id} className="hover:bg-muted/30 transition-colors">
+                                                            <td className="px-6 py-4 font-semibold text-foreground">{record.name}</td>
+                                                            <td className="px-6 py-4 text-center">
+                                                                <div className="flex flex-col items-center gap-1">
+                                                                    <span className="text-xs font-medium">{record.max_gyms || 0} Gyms</span>
+                                                                    <span className="text-xs text-muted-foreground">{record.max_members || 0} Members</span>
+                                                                </div>
+                                                            </td>
+                                                            <td className="px-6 py-4 capitalize">{record.duration}</td>
+                                                            <td className="px-6 py-4 font-medium">₹{record.amount.toLocaleString()}</td>
+                                                            <td className="px-6 py-4 text-muted-foreground whitespace-nowrap">
+                                                                {record.start_date ? new Date(record.start_date).toLocaleDateString() : 'N/A'} → {record.end_date ? new Date(record.end_date).toLocaleDateString() : 'N/A'}
+                                                            </td>
+                                                            <td className="px-6 py-4">
+                                                                <Badge
+                                                                    variant={record.status.toLowerCase() === 'active' ? 'default' : record.status.toLowerCase() === 'expired' ? 'destructive' : 'secondary'}
+                                                                    className={record.status.toLowerCase() === 'active' ? 'bg-emerald-100 text-emerald-800 border-none' : ''}
+                                                                >
+                                                                    {record.status.charAt(0).toUpperCase() + record.status.slice(1)}
+                                                                </Badge>
+                                                            </td>
+                                                            <td className="px-6 py-4 text-muted-foreground">{new Date(record.created_at).toLocaleDateString()}</td>
+                                                            <td className="px-6 py-4 text-right">
+                                                                {record.tx_id ? (
+                                                                    <Button
+                                                                        variant="ghost"
+                                                                        size="sm"
+                                                                        className="h-8 gap-1.5 text-primary hover:text-primary hover:bg-primary/10"
+                                                                        onClick={() => handleDownloadInvoice(record)}
+                                                                        disabled={downloadingInvoice === record.id}
+                                                                    >
+                                                                        {downloadingInvoice === record.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
+                                                                        Invoice
+                                                                    </Button>
+                                                                ) : (
+                                                                    <span className="text-xs text-muted-foreground italic">N/A</span>
+                                                                )}
+                                                            </td>
+                                                        </tr>
+                                                    ))
+                                                )}
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                    <div className="block md:hidden p-3 space-y-3 bg-muted/20">
+                                        {historyLoading ? (
+                                            <div className="p-8 text-center text-muted-foreground">Loading plan history...</div>
+                                        ) : history.length === 0 ? (
+                                            <div className="p-8 text-center text-muted-foreground">No subscription plan history found.</div>
+                                        ) : (
+                                            history.map((record) => (
+                                                <div key={record.id} className="bg-card p-4 rounded-xl border border-border/80 space-y-2">
+                                                    <div className="flex justify-between items-center">
+                                                        <span className="font-bold">{record.name}</span>
+                                                        <Badge variant={record.status.toLowerCase() === 'active' ? 'default' : record.status.toLowerCase() === 'expired' ? 'destructive' : 'secondary'}>
+                                                            {record.status}
+                                                        </Badge>
+                                                    </div>
+                                                    <div className="text-xs text-muted-foreground">
+                                                        ₹{record.amount.toLocaleString()} • {record.max_gyms || 0} Gyms • {record.max_members || 0} Members
+                                                    </div>
+                                                    <div className="text-xs text-muted-foreground">
+                                                        {record.start_date ? new Date(record.start_date).toLocaleDateString() : 'N/A'} → {record.end_date ? new Date(record.end_date).toLocaleDateString() : 'N/A'}
+                                                    </div>
+                                                    {record.tx_id && (
+                                                        <Button variant="outline" size="sm" className="h-8 text-xs gap-1.5" onClick={() => handleDownloadInvoice(record)} disabled={downloadingInvoice === record.id}>
+                                                            <Download className="h-3.5 w-3.5" />
+                                                            Download Invoice
+                                                        </Button>
+                                                    )}
+                                                </div>
+                                            ))
+                                        )}
+                                    </div>
+                                </CardContent>
+                            </Card>
+                        )}
+
+                        {historyTab === 'extensions' && (
+                            <Card className="border-border/50 overflow-hidden shadow-sm">
+                                <CardContent className="p-0">
+                                    <div className="hidden md:block overflow-x-auto">
+                                        <table className="w-full text-sm text-left">
+                                            <thead className="bg-muted/50 text-muted-foreground font-medium border-b border-border">
+                                                <tr>
+                                                    <th className="px-6 py-4">Extension</th>
+                                                    <th className="px-6 py-4">Quantity</th>
+                                                    <th className="px-6 py-4">Parent Plan</th>
+                                                    <th className="px-6 py-4">Amount</th>
+                                                    <th className="px-6 py-4">Date</th>
+                                                    <th className="px-6 py-4 text-right">Actions</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody className="divide-y divide-border">
+                                                {historyLoading ? (
+                                                    <tr>
+                                                        <td colSpan={6} className="px-6 py-10 text-center text-muted-foreground">Loading extension history...</td>
+                                                    </tr>
+                                                ) : extensionHistory.length === 0 ? (
+                                                    <tr>
+                                                        <td colSpan={6} className="px-6 py-10 text-center text-muted-foreground">No plan extensions purchased yet.</td>
+                                                    </tr>
+                                                ) : (
+                                                    extensionHistory.map((addon) => (
+                                                        <tr key={addon.id} className="hover:bg-muted/30 transition-colors">
+                                                            <td className="px-6 py-4 font-semibold text-foreground">{addon.name}</td>
+                                                            <td className="px-6 py-4">+{addon.quantity} {addon.type}</td>
+                                                            <td className="px-6 py-4 text-muted-foreground">{addon.parentPlanName}</td>
+                                                            <td className="px-6 py-4 font-medium">₹{Number(addon.amount || 0).toLocaleString()}</td>
+                                                            <td className="px-6 py-4 text-muted-foreground">{new Date(addon.created_at).toLocaleDateString()}</td>
+                                                            <td className="px-6 py-4 text-right">
+                                                                {addon.tx_id ? (
+                                                                    <Button
+                                                                        variant="ghost"
+                                                                        size="sm"
+                                                                        className="h-8 gap-1.5 text-primary hover:text-primary hover:bg-primary/10"
+                                                                        onClick={() => handleDownloadInvoice(addon)}
+                                                                        disabled={downloadingInvoice === addon.id}
+                                                                    >
+                                                                        {downloadingInvoice === addon.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
+                                                                        Invoice
+                                                                    </Button>
+                                                                ) : (
+                                                                    <span className="text-xs text-muted-foreground italic">N/A</span>
+                                                                )}
+                                                            </td>
+                                                        </tr>
+                                                    ))
+                                                )}
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                    <div className="block md:hidden p-3 space-y-3 bg-muted/20">
+                                        {extensionHistory.length === 0 ? (
+                                            <div className="p-8 text-center text-muted-foreground">No plan extensions purchased yet.</div>
+                                        ) : (
+                                            extensionHistory.map((addon) => (
+                                                <div key={addon.id} className="bg-card p-4 rounded-xl border border-border/80 space-y-2">
+                                                    <div className="flex justify-between items-center">
+                                                        <span className="font-bold">{addon.name}</span>
+                                                        <span className="text-sm font-semibold">₹{Number(addon.amount || 0).toLocaleString()}</span>
+                                                    </div>
+                                                    <div className="text-xs text-muted-foreground">
+                                                        {addon.parentPlanName} • {new Date(addon.created_at).toLocaleDateString()}
+                                                    </div>
+                                                    {addon.tx_id && (
+                                                        <Button variant="outline" size="sm" className="h-8 text-xs gap-1.5" onClick={() => handleDownloadInvoice(addon)}>
+                                                            <Download className="h-3.5 w-3.5" />
+                                                            Download Invoice
+                                                        </Button>
+                                                    )}
+                                                </div>
+                                            ))
+                                        )}
+                                    </div>
+                                </CardContent>
+                            </Card>
+                        )}
+
+                        {historyTab === 'whatsapp' && (
+                            <Card className="border-border/50 overflow-hidden shadow-sm">
+                                <CardContent className="p-0">
+                                    <div className="hidden md:block overflow-x-auto">
+                                        <table className="w-full text-sm text-left">
+                                            <thead className="bg-muted/50 text-muted-foreground font-medium border-b border-border">
+                                                <tr>
+                                                    <th className="px-6 py-4">Pack Name</th>
+                                                    <th className="px-6 py-4">Messages Credited</th>
+                                                    <th className="px-6 py-4">Purchased Via</th>
+                                                    <th className="px-6 py-4">Amount</th>
+                                                    <th className="px-6 py-4">Valid Until</th>
+                                                    <th className="px-6 py-4">Status</th>
+                                                    <th className="px-6 py-4">Date</th>
+                                                    <th className="px-6 py-4 text-right">Actions</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody className="divide-y divide-border">
+                                                {waHistoryLoading ? (
+                                                    <tr>
+                                                        <td colSpan={8} className="px-6 py-10 text-center text-muted-foreground">Loading WhatsApp pack history...</td>
+                                                    </tr>
+                                                ) : waHistory.length === 0 ? (
+                                                    <tr>
+                                                        <td colSpan={8} className="px-6 py-10 text-center text-muted-foreground">No WhatsApp credit packs purchased yet.</td>
+                                                    </tr>
+                                                ) : (
+                                                    waHistory.map((item) => (
+                                                        <tr key={item.id} className="hover:bg-muted/30 transition-colors">
+                                                            <td className="px-6 py-4 font-semibold text-foreground">{item.pack_name}</td>
+                                                            <td className="px-6 py-4 font-medium text-emerald-600">+{Number(item.messages_credited || 0).toLocaleString()}</td>
+                                                            <td className="px-6 py-4 text-muted-foreground">{item.gym_name || 'Account'}</td>
+                                                            <td className="px-6 py-4 font-medium">₹{Number(item.amount_paid || 0).toLocaleString()}</td>
+                                                            <td className="px-6 py-4 text-muted-foreground">{item.expires_at ? new Date(item.expires_at).toLocaleDateString() : 'N/A'}</td>
+                                                            <td className="px-6 py-4">
+                                                                <Badge variant="outline" className="bg-emerald-50 text-emerald-700 border-emerald-200 capitalize">
+                                                                    {item.status || 'active'}
+                                                                </Badge>
+                                                            </td>
+                                                            <td className="px-6 py-4 text-muted-foreground">{new Date(item.created_at).toLocaleDateString()}</td>
+                                                            <td className="px-6 py-4 text-right">
+                                                                {item.tx_id ? (
+                                                                    <Button
+                                                                        variant="ghost"
+                                                                        size="sm"
+                                                                        className="h-8 gap-1.5 text-primary hover:text-primary hover:bg-primary/10"
+                                                                        onClick={() => handleDownloadInvoice(item)}
+                                                                        disabled={downloadingInvoice === item.id}
+                                                                    >
+                                                                        {downloadingInvoice === item.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
+                                                                        Invoice
+                                                                    </Button>
+                                                                ) : (
+                                                                    <span className="text-xs text-muted-foreground italic">N/A</span>
+                                                                )}
+                                                            </td>
+                                                        </tr>
+                                                    ))
+                                                )}
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                    <div className="block md:hidden p-3 space-y-3 bg-muted/20">
+                                        {waHistory.length === 0 ? (
+                                            <div className="p-8 text-center text-muted-foreground">No WhatsApp credit packs purchased yet.</div>
+                                        ) : (
+                                            waHistory.map((item) => (
+                                                <div key={item.id} className="bg-card p-4 rounded-xl border border-border/80 space-y-2">
+                                                    <div className="flex justify-between items-center">
+                                                        <span className="font-bold">{item.pack_name}</span>
+                                                        <span className="text-sm font-semibold text-emerald-600">+{Number(item.messages_credited || 0).toLocaleString()} msgs</span>
+                                                    </div>
+                                                    <div className="text-xs text-muted-foreground">
+                                                        ₹{Number(item.amount_paid || 0).toLocaleString()} • {item.gym_name || 'Account'} • {new Date(item.created_at).toLocaleDateString()}
+                                                    </div>
+                                                    {item.tx_id && (
+                                                        <Button variant="outline" size="sm" className="h-8 text-xs gap-1.5" onClick={() => handleDownloadInvoice(item)} disabled={downloadingInvoice === item.id}>
+                                                            <Download className="h-3.5 w-3.5" />
+                                                            Download Invoice
+                                                        </Button>
+                                                    )}
+                                                </div>
+                                            ))
+                                        )}
+                                    </div>
+                                </CardContent>
+                            </Card>
+                        )}
+                    </div>
                 </div>
-            )}
+                )}
+            </Tabs>
 
             {/* Purchase Confirmation & Extension Dialog */}
             <Dialog open={isPurchaseDialogOpen} onOpenChange={setIsPurchaseDialogOpen}>
@@ -1697,263 +2221,6 @@ export default function Pricing() {
                 </DialogContent>
             </Dialog>
 
-            {/* Subscription History Section */}
-            <div className="max-w-7xl mx-auto mt-20 mb-10">
-                <div className="flex items-center gap-2 mb-6">
-                    <Calendar className="h-6 w-6 text-primary" />
-                    <h3 className="text-2xl font-bold tracking-tight">Subscription History</h3>
-                </div>
-
-                <Card className="border-border/50 overflow-hidden shadow-sm">
-                    <CardContent className="p-0">
-                        {/* Desktop Table View */}
-                        <div className="hidden md:block overflow-x-auto">
-                            <table className="w-full text-sm text-left">
-                                <thead className="bg-muted/50 text-muted-foreground font-medium border-b border-border">
-                                    <tr>
-                                        <th className="px-6 py-4">Plan</th>
-                                        <th className="px-6 py-4 text-center">Limits</th>
-                                        <th className="px-6 py-4">Duration</th>
-                                        <th className="px-6 py-4">Amount</th>
-                                        <th className="px-6 py-4">Period</th>
-                                        <th className="px-6 py-4">Status</th>
-                                        <th className="px-6 py-4">Date</th>
-                                        <th className="px-6 py-4 text-right">Actions</th>
-                                    </tr>
-                                </thead>
-                                <tbody className="divide-y divide-border">
-                                    {historyLoading ? (
-                                        <tr>
-                                            <td colSpan={6} className="px-6 py-10 text-center">
-                                                <div className="flex items-center justify-center gap-2 text-muted-foreground">
-                                                    <Loader2 className="h-4 w-4 animate-spin" />
-                                                    Loading history...
-                                                </div>
-                                            </td>
-                                        </tr>
-                                    ) : history.length === 0 ? (
-                                        <tr>
-                                            <td colSpan={6} className="px-6 py-10 text-center text-muted-foreground">
-                                                No subscription history found.
-                                            </td>
-                                        </tr>
-                                    ) : (
-                                        history.map((record) => (
-                                            <React.Fragment key={record.id}>
-                                                <tr className="hover:bg-muted/30 transition-colors border-b border-border/50">
-                                                    <td className="px-6 py-4 font-semibold text-foreground">
-                                                        <div className="flex flex-col gap-1">
-                                                            <span>{record.name}</span>
-                                                            {!record.isAddon && (
-                                                                <span className="text-[10px] text-muted-foreground font-normal">
-                                                                    Primary Subscription
-                                                                </span>
-                                                            )}
-                                                        </div>
-                                                    </td>
-                                                    <td className="px-6 py-4 text-center">
-                                                        <div className="flex flex-col items-center gap-1.5 group cursor-default">
-                                                            <div className="flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-primary/5 border border-primary/10">
-                                                                <Building2 className="h-3 w-3 text-primary/70" />
-                                                                <span className="text-xs font-bold text-foreground">{record.max_gyms || 0}</span>
-                                                            </div>
-                                                            <div className="flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-amber-50/50 border border-amber-200/30">
-                                                                <Users className="h-3 w-3 text-amber-600/70" />
-                                                                <span className="text-xs font-bold text-foreground">{record.max_members || 0}</span>
-                                                            </div>
-                                                        </div>
-                                                    </td>
-                                                    <td className="px-6 py-4 capitalize">
-                                                        {record.duration}
-                                                    </td>
-                                                    <td className="px-6 py-4 flex items-center gap-1 font-medium">
-                                                        <Banknote className="h-3 w-3 text-emerald-600" />
-                                                        ₹{record.amount.toLocaleString()}
-                                                    </td>
-                                                    <td className="px-6 py-4 text-muted-foreground whitespace-nowrap">
-                                                        <div className="flex items-center gap-1">
-                                                            <span>{record.start_date ? new Date(record.start_date).toLocaleDateString() : 'N/A'}</span>
-                                                            <span className="text-border">→</span>
-                                                            <span>{record.end_date ? new Date(record.end_date).toLocaleDateString() : 'N/A'}</span>
-                                                        </div>
-                                                    </td>
-                                                    <td className="px-6 py-4">
-                                                        <Badge
-                                                            variant={record.status.toLowerCase() === 'active' ? 'default' :
-                                                                record.status.toLowerCase() === 'expired' ? 'destructive' : 'secondary'}
-                                                            className={record.status.toLowerCase() === 'active' ? 'bg-emerald-100 text-emerald-800 border-none hover:bg-emerald-200' : ''}
-                                                        >
-                                                            {record.status.charAt(0).toUpperCase() + record.status.slice(1)}
-                                                        </Badge>
-                                                    </td>
-                                                    <td className="px-6 py-4 text-muted-foreground">
-                                                        {new Date(record.created_at).toLocaleDateString()}
-                                                    </td>
-                                                    <td className="px-6 py-4 text-right">
-                                                        {record.tx_id ? (
-                                                            <Button
-                                                                variant="ghost"
-                                                                size="sm"
-                                                                className="h-8 gap-1.5 text-primary hover:text-primary hover:bg-primary/10"
-                                                                onClick={() => handleDownloadInvoice(record)}
-                                                                disabled={downloadingInvoice === record.id}
-                                                            >
-                                                                {downloadingInvoice === record.id ? (
-                                                                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                                                                ) : (
-                                                                    <Download className="h-3.5 w-3.5" />
-                                                                )}
-                                                                Download Invoice
-                                                            </Button>
-                                                        ) : (
-                                                            <span className="text-[10px] text-muted-foreground italic px-2">N/A</span>
-                                                        )}
-                                                    </td>
-                                                </tr>
-
-                                                {/* Nested Add-ons */}
-                                                {record.addons && record.addons.length > 0 && record.addons.map((addon) => (
-                                                    <tr key={addon.id} className="bg-muted/5 hover:bg-muted/10 transition-colors border-b border-border/20">
-                                                        <td className="px-6 py-4 pl-12">
-                                                            <div className="flex items-center gap-2 group">
-                                                                <CornerDownRight className="h-3 w-3 text-muted-foreground/50 group-hover:text-primary transition-colors" />
-                                                                <div className="flex flex-col">
-                                                                    <span className="text-sm font-medium text-muted-foreground">{addon.name}</span>
-                                                                    <Badge variant="outline" className="w-fit text-[9px] py-0 px-1 bg-amber-50/50 text-amber-700/70 border-amber-200/50">
-                                                                        Extension
-                                                                    </Badge>
-                                                                </div>
-                                                            </div>
-                                                        </td>
-                                                        <td className="px-6 py-3 text-center">
-                                                            <div className="flex flex-col items-center group">
-                                                                <span className="text-[10px] font-bold text-emerald-600/70">
-                                                                    +{addon.quantity || 0}
-                                                                </span>
-                                                                <span className="text-[8px] uppercase tracking-tighter text-muted-foreground/50">
-                                                                    {addon.type || 'Units'}
-                                                                </span>
-                                                            </div>
-                                                        </td>
-                                                        <td className="px-6 py-3 text-xs text-muted-foreground/70">
-                                                            {addon.duration}
-                                                        </td>
-                                                        <td className="px-6 py-3 text-xs font-medium text-emerald-600/80">
-                                                            ₹{addon.amount.toLocaleString()}
-                                                        </td>
-                                                        <td className="px-6 py-3 text-xs text-muted-foreground/60 italic">
-                                                            Added to plan
-                                                        </td>
-                                                        <td className="px-6 py-3">
-                                                            <span className="text-muted-foreground/40 ml-4">—</span>
-                                                        </td>
-                                                        <td className="px-6 py-3 text-xs text-muted-foreground/60">
-                                                            {new Date(addon.created_at).toLocaleDateString()}
-                                                        </td>
-                                                        <td className="px-6 py-3 text-right">
-                                                            {(addon as any).tx_id ? (
-                                                                <Button
-                                                                    variant="ghost"
-                                                                    size="sm"
-                                                                    className="h-8 gap-1.5 text-primary hover:text-primary hover:bg-primary/10"
-                                                                    onClick={() => handleDownloadInvoice(addon)}
-                                                                    disabled={downloadingInvoice === addon.id}
-                                                                >
-                                                                    {downloadingInvoice === addon.id ? (
-                                                                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                                                                    ) : (
-                                                                        <Download className="h-3.5 w-3.5" />
-                                                                    )}
-                                                                    Download Invoice
-                                                                </Button>
-                                                            ) : null}
-                                                        </td>
-                                                    </tr>
-                                                ))}
-                                            </React.Fragment>
-                                        ))
-                                    )}
-                                </tbody>
-                            </table>
-                        </div>
-
-                        {/* Mobile Cards View */}
-                        <div className="block md:hidden p-3 space-y-3 bg-muted/20">
-                            {historyLoading ? (
-                                <div className="p-8 text-center text-muted-foreground flex items-center justify-center gap-2 bg-card rounded-xl border border-border">
-                                    <Loader2 className="h-4 w-4 animate-spin text-primary" />
-                                    Loading history...
-                                </div>
-                            ) : history.length === 0 ? (
-                                <div className="p-8 text-center text-muted-foreground text-sm bg-card rounded-xl border border-border">
-                                    No subscription history found.
-                                </div>
-                            ) : (
-                                history.map((record) => (
-                                    <div key={record.id} className="rounded-xl border border-border bg-card p-4 space-y-3 shadow-sm hover:border-primary/30 transition-all">
-                                        <div className="flex items-start justify-between gap-2">
-                                            <div>
-                                                <h4 className="font-semibold text-foreground text-sm">{record.name}</h4>
-                                                <p className="text-xs text-muted-foreground capitalize mt-0.5">
-                                                    {record.duration} Plan • {new Date(record.created_at).toLocaleDateString()}
-                                                </p>
-                                            </div>
-                                            <Badge
-                                                variant={record.status.toLowerCase() === 'active' ? 'default' :
-                                                    record.status.toLowerCase() === 'expired' ? 'destructive' : 'secondary'}
-                                                className={record.status.toLowerCase() === 'active' ? 'bg-emerald-100 text-emerald-800 border-none shrink-0' : 'shrink-0'}
-                                            >
-                                                {record.status.charAt(0).toUpperCase() + record.status.slice(1)}
-                                            </Badge>
-                                        </div>
-
-                                        <div className="grid grid-cols-2 gap-2 text-xs bg-muted/40 p-2.5 rounded-lg">
-                                            <div>
-                                                <span className="text-[10px] uppercase font-semibold text-muted-foreground/70 block">Amount</span>
-                                                <span className="font-semibold text-foreground flex items-center gap-1 mt-0.5">
-                                                    <Banknote className="h-3.5 w-3.5 text-emerald-600" />
-                                                    ₹{record.amount.toLocaleString()}
-                                                </span>
-                                            </div>
-                                            <div>
-                                                <span className="text-[10px] uppercase font-semibold text-muted-foreground/70 block">Limits</span>
-                                                <span className="font-medium text-foreground mt-0.5 block">
-                                                    {record.max_gyms || 0} Gyms • {record.max_members || 0} Members
-                                                </span>
-                                            </div>
-                                            <div className="col-span-2 pt-1 border-t border-border/40">
-                                                <span className="text-[10px] uppercase font-semibold text-muted-foreground/70 block">Valid Period</span>
-                                                <span className="text-muted-foreground mt-0.5 block">
-                                                    {record.start_date ? new Date(record.start_date).toLocaleDateString() : 'N/A'} → {record.end_date ? new Date(record.end_date).toLocaleDateString() : 'N/A'}
-                                                </span>
-                                            </div>
-                                        </div>
-
-                                        {record.tx_id && (
-                                            <div className="flex justify-start pt-1 border-t border-border/40">
-                                                <Button
-                                                    variant="outline"
-                                                    size="sm"
-                                                    className="h-8 text-xs gap-1.5 text-primary hover:bg-primary/10 border-primary/20"
-                                                    onClick={() => handleDownloadInvoice(record)}
-                                                    disabled={downloadingInvoice === record.id}
-                                                >
-                                                    {downloadingInvoice === record.id ? (
-                                                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                                                    ) : (
-                                                        <Download className="h-3.5 w-3.5" />
-                                                    )}
-                                                    Download Invoice
-                                                </Button>
-                                            </div>
-                                        )}
-                                    </div>
-                                ))
-                            )}
-                        </div>
-                    </CardContent>
-                </Card>
-            </div>
         </div>
     );
 }

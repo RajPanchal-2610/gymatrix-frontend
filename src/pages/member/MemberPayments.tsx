@@ -1,6 +1,7 @@
 import { useState } from "react";
 import {
   Receipt,
+  IndianRupee,
   CreditCard,
   Clock,
   FileText,
@@ -174,7 +175,7 @@ export default function MemberPayments() {
               </p>
             </div>
             <div className="h-10 w-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center">
-              <Receipt className="h-5 w-5" />
+              <IndianRupee className="h-5 w-5" />
             </div>
           </CardContent>
         </Card>

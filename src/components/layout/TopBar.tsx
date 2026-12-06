@@ -30,6 +30,7 @@ import { toast } from "sonner";
 import { useGym } from "@/hooks/useGym";
 import { useNotifications } from "@/hooks/useNotifications";
 import { usePermissions } from "@/contexts/PermissionsContext";
+import { resolveNotificationRoute } from "@/utils/notificationNavigation";
 import { formatDistanceToNow } from "date-fns";
 import { ShieldAlert, CircleAlert, UserPlus, IndianRupee, CheckCheck } from "lucide-react";
 
@@ -121,6 +122,7 @@ export function TopBar({ onMenuClick, title = "Dashboard", hideMenuButton }: Top
       case 'new_member':
         return <UserPlus className="h-4 w-4 text-blue-500" />;
       case 'payment_received':
+      case 'payment':
         return <IndianRupee className="h-4 w-4 text-emerald-500" />;
       case 'membership_expiring':
       case 'overdue_payment':
@@ -135,15 +137,9 @@ export function TopBar({ onMenuClick, title = "Dashboard", hideMenuButton }: Top
     if (!notif.is_read) {
       await markAsRead(notif.id);
     }
-    
-    // Redirect based on type
-    if (notif.type === 'new_member' || notif.type === 'membership_expiring') {
-      navigate('/members');
-    } else if (notif.type === 'payment_received' || notif.type === 'overdue_payment') {
-      navigate('/payments');
-    } else {
-      navigate('/notifications');
-    }
+
+    const route = await resolveNotificationRoute(notif);
+    navigate(route || '/notifications');
   };
 
   return (
@@ -329,15 +325,15 @@ export function TopBar({ onMenuClick, title = "Dashboard", hideMenuButton }: Top
       </div>
 
       <AlertDialog open={showLogoutConfirm} onOpenChange={setShowLogoutConfirm}>
-        <AlertDialogContent>
+        <AlertDialogContent className="max-w-[380px] rounded-2xl">
           <AlertDialogHeader>
             <AlertDialogTitle>Are you sure you want to log out?</AlertDialogTitle>
             <AlertDialogDescription>
               You will need to sign back in to access your account.
             </AlertDialogDescription>
           </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
+          <AlertDialogFooter className="grid grid-cols-2 gap-2.5 sm:flex sm:justify-end">
+            <AlertDialogCancel className="mt-0">Cancel</AlertDialogCancel>
             <AlertDialogAction onClick={handleLogout} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
               Log Out
             </AlertDialogAction>

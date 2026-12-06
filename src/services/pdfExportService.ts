@@ -198,67 +198,119 @@ export const pdfExportService = {
     },
 
     /**
-     * Export a Subscription Invoice to PDF
+     * Convert a hex color (#rrggbb) to an RGB tuple
      */
-    async exportInvoice(data: any, gymName: string) {
+    hexToRgb(hex: string): [number, number, number] {
+        const clean = hex.replace('#', '').trim();
+        if (clean.length === 6) {
+            const r = parseInt(clean.substring(0, 2), 16);
+            const g = parseInt(clean.substring(2, 4), 16);
+            const b = parseInt(clean.substring(4, 6), 16);
+            if (!isNaN(r) && !isNaN(g) && !isNaN(b)) return [r, g, b];
+        }
+        return [37, 99, 235]; // Default Gymatrix brand blue (#2563eb)
+    },
+
+    /**
+     * Load an image URL as a base64 data URL for jsPDF
+     */
+    async loadImageAsDataUrl(url: string): Promise<string | null> {
+        try {
+            const res = await fetch(url);
+            if (!res.ok) return null;
+            const blob = await res.blob();
+            return await new Promise((resolve) => {
+                const reader = new FileReader();
+                reader.onloadend = () => resolve(typeof reader.result === 'string' ? reader.result : null);
+                reader.onerror = () => resolve(null);
+                reader.readAsDataURL(blob);
+            });
+        } catch {
+            return null;
+        }
+    },
+
+    /**
+     * Export a Subscription / Extension / WhatsApp Pack Invoice to PDF
+     */
+    async exportInvoice(data: any, gymName: string, themeColorHex: string = '#2563eb') {
         const { invoice, customer, items } = data;
         const doc = new jsPDF() as jsPDFWithAutoTable;
         const pageWidth = doc.internal.pageSize.getWidth();
-        const primaryColor: [number, number, number] = [15, 23, 42]; // Slate-900
+        const primaryColor: [number, number, number] = this.hexToRgb(themeColorHex);
 
         // 1. Header & Logo area
         doc.setFillColor(primaryColor[0], primaryColor[1], primaryColor[2]);
-        doc.rect(0, 0, pageWidth, 40, 'F');
-        
-        doc.setFontSize(24);
+        doc.rect(0, 0, pageWidth, 42, 'F');
+
+        const logoDataUrl = await this.loadImageAsDataUrl('/logo.png');
+        if (logoDataUrl) {
+            doc.setFillColor(255, 255, 255);
+            doc.roundedRect(14, 8, 26, 26, 3, 3, 'F');
+            doc.addImage(logoDataUrl, 'PNG', 16, 10, 22, 22);
+        }
+
+        const titleX = logoDataUrl ? 46 : 14;
+        doc.setFontSize(22);
         doc.setTextColor(255, 255, 255);
         doc.setFont("helvetica", "bold");
-        doc.text("INVOICE", 14, 27);
+        doc.text("INVOICE", titleX, 24);
 
-        doc.setFontSize(14);
-        doc.text(String(gymName || "GYMATRIX").toUpperCase(), pageWidth - 14, 27, { align: "right" });
+        doc.setFontSize(9);
+        doc.setFont("helvetica", "normal");
+        doc.text("OFFICIAL PAYMENT RECEIPT", titleX, 31);
+
+        doc.setFontSize(13);
+        doc.setFont("helvetica", "bold");
+        doc.text(String(gymName || "GYMATRIX").toUpperCase(), pageWidth - 14, 24, { align: "right" });
+        doc.setFontSize(8);
+        doc.setFont("helvetica", "normal");
+        doc.text("Gym Management Simplified", pageWidth - 14, 31, { align: "right" });
 
         // 2. Invoice Details Row
         doc.setTextColor(0);
         doc.setFontSize(10);
         doc.setFont("helvetica", "normal");
-        
+
         // Left Side: Bill To
-        doc.setFontSize(12);
+        doc.setFontSize(11);
         doc.setFont("helvetica", "bold");
-        doc.text("BILL TO:", 14, 55);
-        
+        doc.setTextColor(primaryColor[0], primaryColor[1], primaryColor[2]);
+        doc.text("BILL TO:", 14, 57);
+
+        doc.setTextColor(15, 23, 42);
         doc.setFontSize(10);
+        doc.setFont("helvetica", "bold");
+        doc.text(String(customer.name || "Valued Customer"), 14, 64);
         doc.setFont("helvetica", "normal");
-        doc.text(String(customer.name || "Valued Customer"), 14, 62);
         doc.setTextColor(100);
-        doc.text(String(customer.email || "N/A"), 14, 67);
+        doc.text(String(customer.email || "N/A"), 14, 70);
 
         // Right Side: Details
-        doc.setTextColor(0);
+        doc.setTextColor(15, 23, 42);
         doc.setFont("helvetica", "bold");
-        doc.text("INVOICE NO:", pageWidth - 80, 55);
+        doc.text("INVOICE NO:", pageWidth - 82, 57);
         doc.setFont("helvetica", "normal");
-        doc.text(String(invoice.number || "N/A"), pageWidth - 14, 55, { align: "right" });
+        doc.text(String(invoice.number || "N/A"), pageWidth - 14, 57, { align: "right" });
 
         doc.setFont("helvetica", "bold");
-        doc.text("DATE:", pageWidth - 80, 62);
+        doc.text("DATE:", pageWidth - 82, 64);
         doc.setFont("helvetica", "normal");
-        doc.text(format(new Date(invoice.date), "MMM d, yyyy"), pageWidth - 14, 62, { align: "right" });
+        doc.text(format(new Date(invoice.date), "MMM d, yyyy"), pageWidth - 14, 64, { align: "right" });
 
         doc.setFont("helvetica", "bold");
-        doc.text("PAYMENT:", pageWidth - 80, 69);
+        doc.text("PAYMENT:", pageWidth - 82, 71);
         doc.setFont("helvetica", "normal");
-        doc.text(String(invoice.payment_method || "N/A").toUpperCase(), pageWidth - 14, 69, { align: "right" });
+        doc.text(String(invoice.payment_method || "N/A").toUpperCase(), pageWidth - 14, 71, { align: "right" });
 
         // 3. Items Table
         const tableData = items.map((item: any) => [
             `${item.name}\n${item.description}`,
-            `INR ${item.amount.toLocaleString()}`
+            `INR ${Number(item.amount || 0).toLocaleString()}`
         ]);
 
         autoTable(doc, {
-            startY: 85,
+            startY: 86,
             head: [[
                 { content: 'Item / Description', styles: { halign: 'left' } },
                 { content: 'Amount', styles: { halign: 'right' } }
@@ -277,20 +329,23 @@ export const pdfExportService = {
         const finalY = (doc as any).lastAutoTable.finalY + 15;
 
         // 4. Summary
-        doc.setDrawColor(200);
-        doc.line(pageWidth - 80, finalY, pageWidth - 14, finalY);
-        
+        doc.setDrawColor(primaryColor[0], primaryColor[1], primaryColor[2]);
+        doc.setLineWidth(0.6);
+        doc.line(pageWidth - 82, finalY, pageWidth - 14, finalY);
+
         doc.setFont("helvetica", "bold");
         doc.setFontSize(12);
-        doc.text("TOTAL PAID:", pageWidth - 80, finalY + 10);
-        doc.text(`INR ${invoice.amount.toLocaleString()}`, pageWidth - 14, finalY + 10, { align: "right" });
+        doc.setTextColor(15, 23, 42);
+        doc.text("TOTAL PAID:", pageWidth - 82, finalY + 10);
+        doc.setTextColor(primaryColor[0], primaryColor[1], primaryColor[2]);
+        doc.text(`INR ${Number(invoice.amount || 0).toLocaleString()}`, pageWidth - 14, finalY + 10, { align: "right" });
 
         // 5. Footer
-        doc.setTextColor(150);
+        doc.setTextColor(140);
         doc.setFontSize(9);
         doc.setFont("helvetica", "italic");
         doc.text("Thank you for your business!", pageWidth / 2, doc.internal.pageSize.getHeight() - 25, { align: "center" });
-        
+
         doc.setFontSize(8);
         doc.setFont("helvetica", "normal");
         doc.text("Gymatrix - Gym Management Simplified", pageWidth / 2, doc.internal.pageSize.getHeight() - 15, { align: "center" });

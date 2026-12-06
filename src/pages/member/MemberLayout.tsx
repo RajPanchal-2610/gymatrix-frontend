@@ -6,7 +6,7 @@ import {
   CalendarCheck,
   Dumbbell,
   Apple,
-  Receipt,
+  IndianRupee,
   Lock,
   Menu,
   Sun,
@@ -40,6 +40,8 @@ import {
 } from "@/components/ui/dialog";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { memberAuthService, MemberSessionData } from "@/services/memberAuthService";
+import { MemberBottomNav } from "@/components/layout/MemberBottomNav";
+import { MemberQrScannerModal } from "@/components/attendance/MemberQrScannerModal";
 import { useTheme } from "@/hooks/useTheme";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
@@ -67,12 +69,11 @@ interface NavItem {
 
 const navItems: NavItem[] = [
   { path: "/member/dashboard", title: "Dashboard", icon: LayoutDashboard },
-  { path: "/member/pass", title: "Digital Pass & QR", icon: QrCode },
   { path: "/member/attendance", title: "Attendance History", icon: CalendarCheck },
   { path: "/member/workouts", title: "Workout Routine", icon: Dumbbell },
   { path: "/member/diet", title: "Diet & Nutrition", icon: Apple },
-  { path: "/member/payments", title: "Payments & Invoices", icon: Receipt },
-  { path: "/member/profile", title: "Security & Profile", icon: Lock },
+  { path: "/member/payments", title: "Payments & Invoices", icon: IndianRupee },
+  { path: "/member/profile", title: "My Profile", icon: User },
 ];
 
 export default function MemberLayout() {
@@ -85,6 +86,7 @@ export default function MemberLayout() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
+  const [scannerOpen, setScannerOpen] = useState(false);
 
   // Theme support
   const { theme, toggleTheme } = useTheme();
@@ -115,7 +117,14 @@ export default function MemberLayout() {
       }
     } catch (err: any) {
       console.error("Error loading member dashboard data:", err);
-      if (err.message && err.message.includes("Session expired")) {
+      const isGymBlocked =
+        err.code === "GYM_SUBSCRIPTION_INACTIVE" ||
+        err.code === "GYM_INACTIVE" ||
+        err.code === "GYM_NOT_FOUND";
+      if (isGymBlocked || (err.message && err.message.includes("Session expired"))) {
+        if (isGymBlocked) {
+          toast.error(err.message);
+        }
         memberAuthService.logout();
         navigate("/member/login");
       }
@@ -177,23 +186,16 @@ export default function MemberLayout() {
   // Active page title
   const currentNav = navItems.find((n) => location.pathname.startsWith(n.path));
   const activeTitle = currentNav ? currentNav.title : "Member Portal";
+  const isHome =
+    location.pathname === "/member/dashboard" || location.pathname === "/member";
 
   return (
     <div className="min-h-screen bg-background text-foreground flex">
-      {/* Mobile Backdrop Overlay */}
-      {mobileOpen && (
-        <div
-          className="fixed inset-0 bg-background/80 backdrop-blur-sm z-30 lg:hidden"
-          onClick={() => setMobileOpen(false)}
-        />
-      )}
-
-      {/* Sidebar - Matching Gym Dashboard AppSidebar */}
+      {/* Sidebar - Desktop only (mobile uses MemberBottomNav) */}
       <aside
         className={cn(
-          "fixed left-0 top-0 bottom-0 z-40 bg-card border-r border-border flex flex-col transition-all duration-300",
-          sidebarCollapsed ? "w-16" : "w-64",
-          mobileOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"
+          "hidden lg:flex fixed left-0 top-0 bottom-0 z-40 bg-card border-r border-border flex-col transition-all duration-300",
+          sidebarCollapsed ? "w-16" : "w-64"
         )}
       >
         {/* Brand / Gym Header */}
@@ -307,55 +309,72 @@ export default function MemberLayout() {
           </TooltipProvider>
         </div>
 
-        {/* Bottom User Profile Section */}
-        <div className="p-3 border-t border-border bg-card/50">
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <button
-                className={cn(
-                  "w-full flex items-center gap-3 p-2 rounded-lg hover:bg-muted/60 transition-colors text-left group",
-                  sidebarCollapsed && "justify-center p-1"
-                )}
-              >
-                <Avatar className="h-9 w-9 border border-border flex-shrink-0 ring-1 ring-primary/20">
-                  <AvatarImage src={memberInfo?.image_url} />
-                  <AvatarFallback className="bg-primary/10 text-primary font-bold text-xs uppercase">
-                    {memberInfo?.full_name ? memberInfo.full_name.substring(0, 2) : "M"}
-                  </AvatarFallback>
-                </Avatar>
-                {!sidebarCollapsed && (
-                  <div className="flex-1 min-w-0">
-                    <p className="text-xs font-bold truncate leading-tight group-hover:text-primary transition-colors">
-                      {memberInfo?.full_name || "Member"}
-                    </p>
-                    <p className="text-[11px] text-muted-foreground font-mono truncate">
-                      {memberInfo?.phone || ""}
-                    </p>
-                  </div>
-                )}
-              </button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" side="top" className="w-56 mb-2">
-              <DropdownMenuLabel>My Account</DropdownMenuLabel>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem onClick={() => navigate("/member/pass")}>
-                <QrCode className="h-4 w-4 mr-2" />
-                Digital Pass
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => navigate("/member/profile")}>
-                <Lock className="h-4 w-4 mr-2" />
-                Security Settings
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem
-                onClick={() => setShowLogoutConfirm(true)}
-                className="text-destructive focus:text-destructive"
-              >
-                <LogOut className="h-4 w-4 mr-2" />
-                Logout
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+        {/* Bottom User Profile Section (matching Owner/Staff AppSidebar) */}
+        <div className="px-3 py-4 border-t border-border">
+          <div
+            className={cn(
+              "flex items-center gap-3 p-2 rounded-lg relative group",
+              sidebarCollapsed ? "justify-center" : "bg-muted/40"
+            )}
+          >
+            <Link
+              to="/member/profile"
+              className={cn(
+                "flex flex-1 items-center gap-3 min-w-0 text-left hover:opacity-85 transition-opacity",
+                sidebarCollapsed && "justify-center"
+              )}
+            >
+              <Avatar className="h-9 w-9 border border-primary/20 flex-shrink-0">
+                <AvatarImage src={memberInfo?.image_url} />
+                <AvatarFallback className="bg-primary/10 text-primary font-bold text-xs uppercase">
+                  {memberInfo?.full_name ? memberInfo.full_name.substring(0, 2) : "M"}
+                </AvatarFallback>
+              </Avatar>
+              {!sidebarCollapsed && (
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm font-bold text-foreground truncate">
+                    {memberInfo?.full_name || "Member"}
+                  </p>
+                  <p className="text-[10px] text-muted-foreground truncate opacity-70 italic font-medium">
+                    {memberInfo?.email || memberInfo?.phone || ""}
+                  </p>
+                </div>
+              )}
+            </Link>
+
+            {!sidebarCollapsed && (
+              <TooltipProvider delayDuration={0}>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="h-8 w-8 text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors flex-shrink-0"
+                      onClick={() => setShowLogoutConfirm(true)}
+                      aria-label="Logout"
+                    >
+                      <LogOut className="h-4 w-4" />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent side="top">Logout</TooltipContent>
+                </Tooltip>
+              </TooltipProvider>
+            )}
+
+            {sidebarCollapsed && (
+              <div className="absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity bg-background/80 backdrop-blur-sm flex items-center justify-center rounded-lg">
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="h-8 w-8 text-destructive"
+                  onClick={() => setShowLogoutConfirm(true)}
+                  aria-label="Logout"
+                >
+                  <LogOut className="h-4 w-4" />
+                </Button>
+              </div>
+            )}
+          </div>
         </div>
       </aside>
 
@@ -367,19 +386,29 @@ export default function MemberLayout() {
         )}
       >
         {/* Top Header Bar */}
-        <header className="h-16 border-b border-border bg-card/60 backdrop-blur-md sticky top-0 z-30 px-4 sm:px-6 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            {/* Mobile Sidebar Hamburger Toggle */}
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={() => setMobileOpen(true)}
-              className="lg:hidden text-muted-foreground"
-            >
-              <Menu className="h-5 w-5" />
-            </Button>
-            <div>
-              <h1 className="text-lg font-bold leading-tight tracking-tight text-foreground">
+        <header className="min-h-14 lg:h-16 safe-top border-b border-border bg-card/80 backdrop-blur-xl sticky top-0 z-30 px-3 sm:px-6 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            {!isHome ? (
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={() => navigate(-1)}
+                className="lg:hidden shrink-0 touch-target app-press -ml-1"
+                aria-label="Go back"
+              >
+                <ChevronLeft className="h-5 w-5" />
+              </Button>
+            ) : (
+              <div className="lg:hidden h-8 w-8 rounded-lg bg-white p-0.5 border border-border flex items-center justify-center shrink-0 overflow-hidden">
+                <img
+                  src={member?.gym_logo || "/logo.png"}
+                  alt={member?.gym_name || "Gymatrix"}
+                  className="h-full w-full object-contain"
+                />
+              </div>
+            )}
+            <div className="min-w-0">
+              <h1 className="text-base sm:text-lg font-bold leading-tight tracking-tight text-foreground truncate">
                 {activeTitle}
               </h1>
               <p className="text-xs text-muted-foreground hidden sm:block">
@@ -388,14 +417,14 @@ export default function MemberLayout() {
             </div>
           </div>
 
-          <div className="flex items-center gap-2 sm:gap-3">
+          <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
             {/* Refresh Data Button */}
             <Button
               variant="outline"
               size="sm"
               onClick={handleRefresh}
               disabled={refreshing}
-              className="h-9 text-xs gap-1.5"
+              className="h-9 text-xs gap-1.5 app-press"
             >
               <RefreshCw className={cn("h-3.5 w-3.5", refreshing && "animate-spin")} />
               <span className="hidden sm:inline">Refresh</span>
@@ -406,26 +435,62 @@ export default function MemberLayout() {
               variant="ghost"
               size="icon"
               onClick={toggleTheme}
-              className="h-9 w-9 text-muted-foreground"
+              className="h-9 w-9 text-muted-foreground app-press"
             >
               {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
             </Button>
 
-            {/* Logout Header Button */}
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => setShowLogoutConfirm(true)}
-              className="h-9 text-xs text-muted-foreground hover:text-destructive gap-1.5"
-            >
-              <LogOut className="h-4 w-4" />
-              <span className="hidden sm:inline">Logout</span>
-            </Button>
+            {/* Member Profile Dropdown (matching Owner/Staff TopBar) */}
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  variant="ghost"
+                  className="relative h-9 w-9 rounded-full border border-primary/20 p-0 flex items-center justify-center app-press"
+                  aria-label="Member profile menu"
+                >
+                  <Avatar className="h-8 w-8">
+                    <AvatarImage src={memberInfo?.image_url} />
+                    <AvatarFallback className="bg-primary/10 text-primary font-bold text-xs uppercase">
+                      {memberInfo?.full_name ? memberInfo.full_name.substring(0, 2) : "M"}
+                    </AvatarFallback>
+                  </Avatar>
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-56" forceMount>
+                <DropdownMenuLabel className="font-normal">
+                  <div className="flex flex-col space-y-1">
+                    <p className="text-sm font-semibold leading-none text-foreground">
+                      {memberInfo?.full_name || "Member"}
+                    </p>
+                    <p className="text-xs leading-none text-muted-foreground font-mono truncate">
+                      {memberInfo?.phone || memberInfo?.email || ""}
+                    </p>
+                  </div>
+                </DropdownMenuLabel>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onClick={() => navigate("/member/profile")} className="cursor-pointer">
+                  <User className="mr-2 h-4 w-4" />
+                  <span>My Profile</span>
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => setScannerOpen(true)} className="cursor-pointer">
+                  <QrCode className="mr-2 h-4 w-4" />
+                  <span>Scan Gym QR</span>
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  onClick={() => setShowLogoutConfirm(true)}
+                  className="cursor-pointer text-destructive focus:text-destructive"
+                >
+                  <LogOut className="mr-2 h-4 w-4" />
+                  <span>Log out</span>
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
         </header>
 
         {/* Page Body */}
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 space-y-6 overflow-y-auto">
+        <main className="flex-1 p-4 sm:p-6 lg:p-8 pb-24 lg:pb-8 space-y-6 overflow-y-auto overflow-x-hidden">
           {/* Expiry Warning Banner */}
           {isExpiringSoon && (
             <div className="p-4 rounded-xl border border-amber-500/30 bg-amber-500/10 text-amber-500 flex items-center justify-between gap-3 animate-in fade-in">
@@ -462,16 +527,36 @@ export default function MemberLayout() {
         </main>
       </div>
 
+      {/* Mobile App Bottom Navigation */}
+      <MemberBottomNav
+        memberName={memberInfo?.full_name}
+        memberImage={memberInfo?.image_url}
+        planName={member?.plan_name}
+        daysLeft={daysLeft}
+        refreshing={refreshing}
+        onRefresh={handleRefresh}
+        onLogout={() => setShowLogoutConfirm(true)}
+        onScanQr={() => setScannerOpen(true)}
+      />
+
+      {/* Global Member QR Scanner Modal */}
+      <MemberQrScannerModal
+        open={scannerOpen}
+        onOpenChange={setScannerOpen}
+        gymName={member?.gym_name}
+        onSuccess={handleRefresh}
+      />
+
       {/* Logout Confirmation Dialog */}
       <Dialog open={showLogoutConfirm} onOpenChange={setShowLogoutConfirm}>
-        <DialogContent className="sm:max-w-[400px]">
+        <DialogContent className="w-[calc(100%-2rem)] max-w-[380px] rounded-2xl">
           <DialogHeader>
             <DialogTitle>Log Out of Member Portal?</DialogTitle>
             <DialogDescription>
               Are you sure you want to log out? You will need your mobile number and password to log back in.
             </DialogDescription>
           </DialogHeader>
-          <DialogFooter className="gap-2 sm:gap-0">
+          <DialogFooter className="grid grid-cols-2 gap-2.5 sm:flex sm:justify-end">
             <Button variant="outline" onClick={() => setShowLogoutConfirm(false)}>
               Cancel
             </Button>
