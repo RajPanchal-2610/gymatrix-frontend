@@ -214,6 +214,16 @@ export function MemberQrScannerModal({
       setScannerState("scanning");
       setErrorMessage(null);
 
+      // Wait briefly if Dialog portal is still mounting the reader container
+      let el = document.getElementById(containerId);
+      if (!el) {
+        await new Promise((r) => setTimeout(r, 200));
+        el = document.getElementById(containerId);
+      }
+      if (!el) {
+        throw new Error("Scanner container not ready");
+      }
+
       if (scannerRef.current) {
         try {
           if (scannerRef.current.isScanning) {
@@ -225,24 +235,58 @@ export function MemberQrScannerModal({
       const html5Qr = new Html5Qrcode(containerId);
       scannerRef.current = html5Qr;
 
-      await html5Qr.start(
-        { facingMode: "environment" },
-        {
-          fps: 12,
-          qrbox: { width: 240, height: 240 },
-          aspectRatio: 1.0,
-        },
-        (decodedText) => {
-          handleQrCodeScanned(decodedText);
-        },
-        () => {}
-      );
+      const qrConfig = {
+        fps: 12,
+        qrbox: { width: 240, height: 240 },
+        aspectRatio: 1.0,
+      };
+
+      const onScanSuccess = (decodedText: string) => {
+        handleQrCodeScanned(decodedText);
+      };
+
+      try {
+        await html5Qr.start(
+          { facingMode: "environment" },
+          qrConfig,
+          onScanSuccess,
+          () => {}
+        );
+      } catch (primaryErr: any) {
+        // Fallback to any available camera (e.g., laptop webcam or devices where facingMode fails)
+        const errName = primaryErr?.name || String(primaryErr || "");
+        if (errName.includes("NotAllowedError") || errName.includes("PermissionDenied")) {
+          throw primaryErr;
+        }
+        const cameras = await Html5Qrcode.getCameras();
+        if (!cameras || cameras.length === 0) {
+          throw primaryErr;
+        }
+        const preferred =
+          cameras.find((c) => /back|rear|environment/i.test(c.label)) || cameras[0];
+        await html5Qr.start(preferred.id, qrConfig, onScanSuccess, () => {});
+      }
     } catch (err: any) {
       console.warn("Camera start failed:", err);
       setScannerState("error");
-      setErrorMessage(
-        "Camera stream blocked by browser. Please use 'Snap Photo of Gym QR Code' below or grant camera permissions."
-      );
+      const raw = err?.name || err?.message || String(err || "Unknown error");
+      if (/NotAllowedError|PermissionDenied/i.test(raw)) {
+        setErrorMessage(
+          "Camera permission was denied or blocked by the browser. Click the camera/lock icon in your address bar to Allow Camera, or use 'Snap Photo of Gym QR Code' below."
+        );
+      } else if (/NotFoundError|DevicesNotFound/i.test(raw)) {
+        setErrorMessage(
+          "No camera was found on this device. Use 'Snap Photo of Gym QR Code' below to upload a photo."
+        );
+      } else if (/NotReadableError|TrackStartError/i.test(raw)) {
+        setErrorMessage(
+          "Camera is currently in use by another app or browser tab. Close it and retry, or use 'Snap Photo of Gym QR Code' below."
+        );
+      } else {
+        setErrorMessage(
+          `Camera could not start (${raw}). Please use 'Snap Photo of Gym QR Code' below or grant camera permissions.`
+        );
+      }
     }
   };
 
