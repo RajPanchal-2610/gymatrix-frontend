@@ -492,7 +492,7 @@ export default function ImportMembersDialog({
                                 due_amount: plan.price,
                                 payment_status: "unpaid",
                                 billing_date: payload.join_date,
-                                remarks: "Membership Subscription (Imported)"
+                                remarks: "Membership Fee (Imported)"
                             });
                         }
                     }

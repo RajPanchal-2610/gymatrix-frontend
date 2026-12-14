@@ -255,7 +255,7 @@ export default function MemberView() {
                         </Button>
                         <h1 className="text-2xl font-bold tracking-tight font-display">Member Profile</h1>
                     </div>
-                    {isAssignedStaff && member && member.pt_fee && member.pt_fee > 0 && (
+                    {isAssignedStaff && member && (member.pt_fee ?? 0) > 0 && (
                         <Button 
                             className="bg-primary hover:bg-primary/90 text-primary-foreground text-xs font-bold w-full sm:w-auto"
                             onClick={() => {

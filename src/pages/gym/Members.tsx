@@ -88,6 +88,18 @@ import {
     PaginationLink
 } from "@/components/ui/pagination";
 
+const normalizePaymentRemarks = (remarks: string | null | undefined): string =>
+    remarks?.replace(/^Membership Subscription/i, "Membership Fee").trim() || "";
+
+const getPaymentActionLabel = (remarks: string | null | undefined, isLatest: boolean): string => {
+    const normalizedRemarks = normalizePaymentRemarks(remarks);
+
+    if (isLatest) {
+        return normalizedRemarks ? `Pay ${normalizedRemarks}` : "Record Payment";
+    }
+    return normalizedRemarks ? `Pay ${normalizedRemarks} (Previous)` : "Pay Previous Due";
+};
+
 export default function Members() {
     const navigate = useNavigate();
     const [searchParams] = useSearchParams();
@@ -159,7 +171,7 @@ export default function Members() {
             setShowOnlyMyMembers(true);
         } else if (filter === 'due' || filter === 'unpaid') {
             setStatusFilter('due');
-        } else if (filter === 'active' || filter === 'expired' || filter === 'expiring_soon' || filter === 'paused') {
+        } else if (filter === 'active' || filter === 'expired' || filter === 'expiring_soon') {
             setStatusFilter(filter);
         } else {
             setShowOnlyMyMembers(false);
@@ -620,7 +632,7 @@ export default function Members() {
                             due_amount: plan.price,
                             payment_status: 'unpaid',
                             billing_date: renewalBillingDate,
-                            remarks: 'Membership Subscription'
+                            remarks: 'Membership Fee'
                         });
 
                     if (renewalType === "both" && renewingMember.pt_fee && renewingMember.pt_fee > 0) {
@@ -937,7 +949,7 @@ export default function Members() {
                                     due_amount: plan.price,
                                     payment_status: 'unpaid',
                                     billing_date: initialBillingDate,
-                                    remarks: 'Membership Subscription'
+                                    remarks: 'Membership Fee'
                                 });
 
                             if (payload.pt_fee && payload.pt_fee > 0) {
@@ -1126,22 +1138,21 @@ export default function Members() {
             if (!isExpiringSoon) return false;
         } else if (statusFilter === "expired") {
             if (!isExpired) return false;
-        } else if (statusFilter === "paused") {
-            if (!isPaused) return false;
         }
 
         // 6. Payment Status filter
-        if (paymentFilter !== "all") {
+        const effectivePaymentFilter = statusFilter === "due" ? "due" : paymentFilter;
+        if (effectivePaymentFilter !== "all") {
             const payments = member.gym_membership_payments || [];
             const totalDue = payments.reduce((sum, p) => sum + (p.payment_status !== 'paid' ? (p.due_amount || 0) : 0), 0);
             const hasUnpaid = payments.some(p => p.payment_status === 'unpaid' && (p.due_amount || 0) > 0);
             const hasPartial = payments.some(p => p.payment_status === 'partial');
 
-            if (paymentFilter === "due") {
+            if (effectivePaymentFilter === "due") {
                 if (totalDue <= 0 && !hasUnpaid) return false;
-            } else if (paymentFilter === "paid") {
+            } else if (effectivePaymentFilter === "paid") {
                 if (totalDue > 0 || hasUnpaid || hasPartial) return false;
-            } else if (paymentFilter === "partial") {
+            } else if (effectivePaymentFilter === "partial") {
                 if (!hasPartial) return false;
             }
         }
@@ -1204,6 +1215,7 @@ export default function Members() {
     const handleClearAllFilters = () => {
         setSearchQuery("");
         setStatusFilter("all");
+        setPaymentFilter("all");
         setPlanFilter("all");
         setStaffFilter("all");
         setGenderFilter("all");
@@ -1290,7 +1302,7 @@ export default function Members() {
                                 }}>
                                     <DialogTrigger asChild>
                                         <Button
-                                            className="gradient-primary shadow-glow h-10 px-4 w-full sm:w-auto order-1 sm:order-3"
+                                            className="hidden lg:inline-flex gradient-primary shadow-glow h-10 px-4 w-full sm:w-auto order-1 sm:order-3"
                                             onClick={(e) => {
                                                 if (isGymInactive) {
                                                     e.preventDefault();
@@ -1774,12 +1786,16 @@ export default function Members() {
                     <Card className="mb-4 border border-border/80 shadow-sm">
                         <CardContent className="p-3.5 sm:p-4 space-y-3">
                             {/* Filter Dropdown Selectors */}
-                            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 items-center">
+                            <div className={cn(
+                                "grid grid-cols-2 sm:grid-cols-3 gap-2.5 items-center",
+                                activeFilterCount > 0 ? "lg:grid-cols-5" : "lg:grid-cols-4"
+                            )}>
                                 {/* Membership Status Filter (with Payment Due) */}
                                 <Select
                                     value={statusFilter}
                                     onValueChange={(val) => {
                                         setStatusFilter(val);
+                                        setPaymentFilter("all");
                                         setCurrentPage(1);
                                     }}
                                 >
@@ -1792,7 +1808,6 @@ export default function Members() {
                                         <SelectItem value="due">Payment Due</SelectItem>
                                         <SelectItem value="expiring_soon">Expiring Soon (≤ 7 Days)</SelectItem>
                                         <SelectItem value="expired">Expired Members</SelectItem>
-                                        <SelectItem value="paused">Paused / Inactive</SelectItem>
                                     </SelectContent>
                                 </Select>
 
@@ -1858,9 +1873,9 @@ export default function Members() {
                                     </SelectContent>
                                 </Select>
 
-                                {/* Reset Filters Button / Member Count */}
-                                <div className="flex items-center justify-end">
-                                    {activeFilterCount > 0 ? (
+                                {/* Reset Filters Button */}
+                                {activeFilterCount > 0 && (
+                                    <div className="flex items-center justify-end">
                                         <Button
                                             type="button"
                                             variant="ghost"
@@ -1871,12 +1886,8 @@ export default function Members() {
                                             <RotateCcw className="h-3.5 w-3.5" />
                                             Reset Filters ({activeFilterCount})
                                         </Button>
-                                    ) : (
-                                        <div className="text-[11px] text-muted-foreground w-full text-center sm:text-right font-medium">
-                                            {filteredMembers.length} member{filteredMembers.length === 1 ? "" : "s"}
-                                        </div>
-                                    )}
-                                </div>
+                                    </div>
+                                )}
                             </div>
 
                             {/* Active Filter Badges */}
@@ -2121,7 +2132,10 @@ export default function Members() {
                                                                             badges.push(
                                                                                 <span key={`current-${payment.id}`} className="flex items-center">
                                                                                     <Badge variant="outline" className={`h-5 text-[10px] px-1.5 ${colorClass}`}>
-                                                                                        {payment.remarks ? `${payment.remarks}: ` : ""}
+                                                                                        {(() => {
+                                                                                            const displayRemarks = normalizePaymentRemarks(payment.remarks);
+                                                                                            return displayRemarks ? `${displayRemarks}: ` : "";
+                                                                                        })()}
                                                                                         {payment.payment_status.toUpperCase()}
                                                                                         {payment.payment_status !== 'paid' && ` (₹${payment.due_amount})`}
                                                                                     </Badge>
@@ -2280,10 +2294,8 @@ export default function Members() {
 
                                                                             // Render actions for existing payments
                                                                             outstandingPayments.forEach(payment => {
-                                                                                const isLatest = latestHistory && payment.membership_history_id === latestHistory.id;
-                                                                                const label = isLatest
-                                                                                    ? (payment.remarks || `Record Payment`)
-                                                                                    : (payment.remarks ? `Pay ${payment.remarks} (Previous)` : `Pay Previous Due`);
+                                                                                const isLatest = !!(latestHistory && payment.membership_history_id === latestHistory.id);
+                                                                                const label = getPaymentActionLabel(payment.remarks, isLatest);
 
                                                                                 actions.push(
                                                                                     <DropdownMenuItem
@@ -2430,7 +2442,10 @@ export default function Members() {
 
                                                 paymentBadges.push(
                                                     <Badge key={`m-curr-${payment.id}`} variant="outline" className={`h-5 text-[10px] px-1.5 ${colorClass}`}>
-                                                        {payment.remarks ? `${payment.remarks}: ` : ""}
+                                                        {(() => {
+                                                            const displayRemarks = normalizePaymentRemarks(payment.remarks);
+                                                            return displayRemarks ? `${displayRemarks}: ` : "";
+                                                        })()}
                                                         {payment.payment_status.toUpperCase()}
                                                         {payment.payment_status !== 'paid' && ` (₹${payment.due_amount})`}
                                                     </Badge>
@@ -2671,10 +2686,8 @@ export default function Members() {
                                                                     outstandingPayments.sort((a, b) => new Date(b.created_at || '').getTime() - new Date(a.created_at || '').getTime());
 
                                                                     outstandingPayments.forEach(payment => {
-                                                                        const isLatest = latestHistory && payment.membership_history_id === latestHistory.id;
-                                                                        const label = isLatest
-                                                                            ? (payment.remarks || `Record Payment`)
-                                                                            : (payment.remarks ? `Pay ${payment.remarks} (Previous)` : `Pay Previous Due`);
+                                                                        const isLatest = !!(latestHistory && payment.membership_history_id === latestHistory.id);
+                                                                        const label = getPaymentActionLabel(payment.remarks, isLatest);
 
                                                                         actions.push(
                                                                             <DropdownMenuItem
@@ -2767,11 +2780,9 @@ export default function Members() {
                     {filteredMembers.length > 0 && (
                         <div className="flex flex-col sm:flex-row items-center justify-between gap-4 mt-6 px-2">
                             <div className="text-sm text-muted-foreground order-2 sm:order-1">
-                                Showing <span className="font-semibold text-foreground">{startIndex + 1}</span> to{" "}
-                                <span className="font-semibold text-foreground">
-                                    {Math.min(endIndex, filteredMembers.length)}
-                                </span>{" "}
-                                of <span className="font-semibold text-foreground">{filteredMembers.length}</span> members
+                                Page <span className="font-semibold text-foreground">{validCurrentPage}</span> of{" "}
+                                <span className="font-semibold text-foreground">{totalPages}</span>{" "}
+                                ({filteredMembers.length} member{filteredMembers.length === 1 ? "" : "s"})
                             </div>
                             <div className="flex flex-col sm:flex-row items-center gap-4 w-full sm:w-auto order-1 sm:order-2 justify-end">
                                 <div className="flex items-center gap-2">

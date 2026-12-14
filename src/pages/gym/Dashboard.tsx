@@ -601,8 +601,7 @@ export default function GymDashboard() {
             )}
             {/* Dashboard Selector Tabs */}
             {role && (
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b pb-4 mb-6">
-                    <h1 className="text-2xl font-bold tracking-tight">Dashboard</h1>
+                <div className="flex flex-col sm:flex-row sm:items-center justify-end gap-4 border-b pb-4 mb-6">
                     <div className="flex bg-muted p-1 rounded-xl shadow-sm border w-fit ml-auto sm:ml-0">
                         <Button
                             variant={activeDashboard === "general" ? "default" : "ghost"}

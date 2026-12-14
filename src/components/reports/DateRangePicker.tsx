@@ -1,5 +1,5 @@
 import * as React from "react"
-import { addDays, format, startOfMonth, endOfMonth, subMonths, startOfYear, endOfYear, subYears } from "date-fns"
+import { addDays, format, startOfDay, endOfDay, startOfMonth, endOfMonth, subMonths, startOfYear, endOfYear, subYears } from "date-fns"
 import { Calendar as CalendarIcon } from "lucide-react"
 import { DateRange } from "react-day-picker"
 
@@ -58,7 +58,7 @@ export function DateRangePicker({
               variant="ghost"
               size="sm"
               className="justify-start font-normal text-xs"
-              onClick={() => setDate({ from: new Date(), to: new Date() })}
+              onClick={() => setDate({ from: startOfDay(new Date()), to: endOfDay(new Date()) })}
             >
               Today
             </Button>
@@ -66,7 +66,7 @@ export function DateRangePicker({
               variant="ghost"
               size="sm"
               className="justify-start font-normal text-xs"
-              onClick={() => setDate({ from: addDays(new Date(), -7), to: new Date() })}
+              onClick={() => setDate({ from: startOfDay(addDays(new Date(), -7)), to: endOfDay(new Date()) })}
             >
               Last 7 Days
             </Button>
@@ -74,7 +74,7 @@ export function DateRangePicker({
               variant="ghost"
               size="sm"
               className="justify-start font-normal text-xs"
-              onClick={() => setDate({ from: addDays(new Date(), -30), to: new Date() })}
+              onClick={() => setDate({ from: startOfDay(addDays(new Date(), -30)), to: endOfDay(new Date()) })}
             >
               Last 30 Days
             </Button>
@@ -114,7 +114,7 @@ export function DateRangePicker({
               variant="ghost"
               size="sm"
               className="justify-start font-normal text-xs"
-              onClick={() => setDate({ from: subYears(new Date(), 10), to: new Date() })}
+              onClick={() => setDate({ from: startOfDay(subYears(new Date(), 10)), to: endOfDay(new Date()) })}
             >
               All Time
             </Button>
@@ -125,7 +125,16 @@ export function DateRangePicker({
               mode="range"
               defaultMonth={date?.from}
               selected={date}
-              onSelect={setDate}
+              onSelect={(range) => {
+                if (!range) {
+                  setDate(undefined);
+                  return;
+                }
+                setDate({
+                  from: range.from ? startOfDay(range.from) : undefined,
+                  to: range.to ? endOfDay(range.to) : undefined,
+                });
+              }}
               numberOfMonths={1}
               className="w-full sm:w-auto p-3"
               classNames={{
