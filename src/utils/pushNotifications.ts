@@ -247,3 +247,33 @@ export async function sendTestPushNotification(gymId?: number | null): Promise<{
     };
   }
 }
+
+/**
+ * Trigger a background Chrome Web Push notification for live gym events
+ * (excludes the triggering user and respects role/preference filters on the backend)
+ */
+export async function sendBackgroundPushNotification(params: {
+  gymId: number;
+  title: string;
+  body: string;
+  type: 'new_member' | 'payment_received' | 'membership_expiring' | 'overdue_payment' | 'system';
+  url?: string;
+  tag?: string;
+}): Promise<void> {
+  try {
+    const backendUrl = import.meta.env.VITE_BACKEND_URL || '';
+    const { data: { session } } = await supabase.auth.getSession();
+    if (!session || !params.gymId) return;
+
+    await fetch(`${backendUrl}/api/notifications/push/send`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${session.access_token}`
+      },
+      body: JSON.stringify(params)
+    });
+  } catch (err) {
+    console.warn('Non-blocking background push dispatch failed:', err);
+  }
+}

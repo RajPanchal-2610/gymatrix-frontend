@@ -35,6 +35,11 @@ export function useNotifications(gymId: number | null, canViewFinance: boolean =
 
   // Helper to check if a notification should be visible to this user
   const isNotificationVisible = useCallback((notif: Notification) => {
+    // 0. Hide self-triggered notifications (the user who created the member / recorded the payment)
+    if (notif.triggered_by && userId && notif.triggered_by === userId) {
+      return false;
+    }
+
     // 1. Check role-based permission
     if ((notif.type === 'payment_received' || notif.type === 'overdue_payment') && !canViewFinance) {
       return false;
@@ -47,10 +52,15 @@ export function useNotifications(gymId: number | null, canViewFinance: boolean =
     if (notif.type === 'overdue_payment' && preferences.overdue_payment === false) return false;
 
     return true;
-  }, [canViewFinance, preferences]);
+  }, [canViewFinance, preferences, userId]);
 
   // Helper using refs for the websocket subscription
   const checkVisibilityWithRefs = useCallback((notif: Notification) => {
+    // 0. Hide self-triggered notifications
+    if (notif.triggered_by && userIdRef.current && notif.triggered_by === userIdRef.current) {
+      return false;
+    }
+
     // 1. Check role-based permission
     if ((notif.type === 'payment_received' || notif.type === 'overdue_payment') && !canViewFinanceRef.current) {
       return false;

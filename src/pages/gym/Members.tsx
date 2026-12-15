@@ -32,6 +32,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
+import { sendBackgroundPushNotification } from "@/utils/pushNotifications";
 
 const BACKEND_URL = import.meta.env.VITE_BACKEND_URL || "http://localhost:5000";
 import { Input } from "@/components/ui/input";
@@ -666,19 +667,34 @@ export default function Members() {
                     }
                 }
 
-                // Create in-app notification
+                // Create in-app notification & background Chrome push
                 supabase.auth.getUser().then(({ data: { user } }) => {
+                    const notifTitle = "Membership Renewed";
+                    const notifMessage = `${renewingMember.full_name} renewed their membership with ${plan ? plan.name : 'a plan'}.`;
                     supabase
                         .from("notifications")
                         .insert({
                             gym_id: gymId,
-                            title: "Membership Renewed",
-                            message: `${renewingMember.full_name} renewed their membership with ${plan ? plan.name : 'a plan'}.`,
+                            title: notifTitle,
+                            message: notifMessage,
                             type: "new_member",
                             triggered_by: user?.id || null
                         })
-                        .then(({ error: notifErr }) => {
-                            if (notifErr) console.error("Error creating renewal notification:", notifErr);
+                        .select("id")
+                        .single()
+                        .then(({ data: insertedNotif, error: notifErr }) => {
+                            if (notifErr) {
+                                console.error("Error creating renewal notification:", notifErr);
+                            } else if (gymId) {
+                                sendBackgroundPushNotification({
+                                    gymId,
+                                    title: notifTitle,
+                                    body: notifMessage,
+                                    type: "new_member",
+                                    url: "/members",
+                                    tag: insertedNotif?.id ? `gymatrix-notif-${insertedNotif.id}` : undefined
+                                });
+                            }
                         });
                 });
 
@@ -865,20 +881,35 @@ export default function Members() {
                 if (error) throw error;
                 savedMemberId = newMember.id;
 
-                // Create in-app notification
+                // Create in-app notification & background Chrome push
                 supabase.auth.getUser().then(({ data: { user } }) => {
                     const plan = plans.find(p => p.id === payload.membership_plan_id);
+                    const notifTitle = "New Member Registered";
+                    const notifMessage = `${newMember.full_name} has joined the gym on ${plan ? plan.name : 'a plan'}.`;
                     supabase
                         .from("notifications")
                         .insert({
                             gym_id: gymId,
-                            title: "New Member Registered",
-                            message: `${newMember.full_name} has joined the gym on ${plan ? plan.name : 'a plan'}.`,
+                            title: notifTitle,
+                            message: notifMessage,
                             type: "new_member",
                             triggered_by: user?.id || null
                         })
-                        .then(({ error: notifErr }) => {
-                            if (notifErr) console.error("Error creating registration notification:", notifErr);
+                        .select("id")
+                        .single()
+                        .then(({ data: insertedNotif, error: notifErr }) => {
+                            if (notifErr) {
+                                console.error("Error creating registration notification:", notifErr);
+                            } else if (gymId) {
+                                sendBackgroundPushNotification({
+                                    gymId,
+                                    title: notifTitle,
+                                    body: notifMessage,
+                                    type: "new_member",
+                                    url: "/members",
+                                    tag: insertedNotif?.id ? `gymatrix-notif-${insertedNotif.id}` : undefined
+                                });
+                            }
                         });
                 });
 

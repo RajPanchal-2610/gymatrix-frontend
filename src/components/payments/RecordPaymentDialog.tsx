@@ -21,6 +21,7 @@ import { GymMembershipPayment } from "@/types/gym";
 import { supabase } from "@/lib/supabase";
 import { toast } from "sonner";
 import { useGym } from "@/hooks/useGym";
+import { sendBackgroundPushNotification } from "@/utils/pushNotifications";
 
 interface RecordPaymentDialogProps {
     open: boolean;
@@ -147,21 +148,36 @@ export function RecordPaymentDialog({ open, onOpenChange, payment, onSuccess }: 
 
             if (historyError) throw historyError;
 
-            // Create in-app notification
+            // Create in-app notification & background Chrome push
             if (payment.remarks !== 'Personal Training Fee') {
                 supabase.auth.getUser().then(({ data: { user } }) => {
                     const memberName = payment.gym_members?.full_name || "A member";
+                    const notifTitle = "Payment Received";
+                    const notifMessage = `Recorded ₹${totalEntered} payment from ${memberName} (${splits.map(s => s.mode).join(', ')}).`;
                     supabase
                         .from("notifications")
                         .insert({
                             gym_id: gymId,
-                            title: "Payment Received",
-                            message: `Recorded ₹${totalEntered} payment from ${memberName} (${splits.map(s => s.mode).join(', ')}).`,
+                            title: notifTitle,
+                            message: notifMessage,
                             type: "payment_received",
                             triggered_by: user?.id || null
                         })
-                        .then(({ error: notifErr }) => {
-                            if (notifErr) console.error("Error creating payment notification:", notifErr);
+                        .select("id")
+                        .single()
+                        .then(({ data: insertedNotif, error: notifErr }) => {
+                            if (notifErr) {
+                                console.error("Error creating payment notification:", notifErr);
+                            } else if (gymId) {
+                                sendBackgroundPushNotification({
+                                    gymId,
+                                    title: notifTitle,
+                                    body: notifMessage,
+                                    type: "payment_received",
+                                    url: "/payments",
+                                    tag: insertedNotif?.id ? `gymatrix-notif-${insertedNotif.id}` : undefined
+                                });
+                            }
                         });
                 });
             }
