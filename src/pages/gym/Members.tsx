@@ -138,6 +138,7 @@ export default function Members() {
         device_user_id: "",
     });
     const [uploading, setUploading] = useState(false);
+    const [submitting, setSubmitting] = useState(false);
     const [renewalType, setRenewalType] = useState<"both" | "plan" | "pt">("both");
 
     // Renewal State
@@ -755,7 +756,7 @@ export default function Members() {
 
 
     const handleSubmit = async () => {
-        if (!gymId) return;
+        if (!gymId || submitting) return;
         if (!formData.full_name.trim()) {
             toast.error("Full Name is required");
             return;
@@ -766,31 +767,31 @@ export default function Members() {
             return;
         }
 
-        // Subscription Member Limit Check
-        if (!editingMember && subscription) {
-            try {
-                // Count active/valid members across ALL gyms of this owner
-                const { count, error: countError } = await supabase
-                    .from("gym_members")
-                    .select("*", { count: 'exact', head: true })
-                    .in('gym_id', gyms.map(g => g.id))
-                    .eq('is_deleted', false);
-
-                if (countError) throw countError;
-
-                if (count !== null && count >= (subscription.max_members || 0)) {
-                    toast.error(`Member limit reached! Your ${subscription.status === 'trial' ? 'trial' : 'plan'} allows ${subscription.max_members} members. Upgrade to add more.`);
-                    setDialogOpen(false);
-                    navigate("/pricing");
-                    return;
-                }
-            } catch (error) {
-                console.error("Error checking member limit:", error);
-                // Continue if check fails? Or block? Usually safer to block or log.
-            }
-        }
-
+        setSubmitting(true);
         try {
+            // Subscription Member Limit Check
+            if (!editingMember && subscription) {
+                try {
+                    // Count active/valid members across ALL gyms of this owner
+                    const { count, error: countError } = await supabase
+                        .from("gym_members")
+                        .select("*", { count: 'exact', head: true })
+                        .in('gym_id', gyms.map(g => g.id))
+                        .eq('is_deleted', false);
+
+                    if (countError) throw countError;
+
+                    if (count !== null && count >= (subscription.max_members || 0)) {
+                        toast.error(`Member limit reached! Your ${subscription.status === 'trial' ? 'trial' : 'plan'} allows ${subscription.max_members} members. Upgrade to add more.`);
+                        setDialogOpen(false);
+                        navigate("/pricing");
+                        return;
+                    }
+                } catch (error) {
+                    console.error("Error checking member limit:", error);
+                    // Continue if check fails? Or block? Usually safer to block or log.
+                }
+            }
             const expiry_date = formData.membership_plan_id
                 ? calculateExpiry(formData.join_date, formData.membership_plan_id)
                 : null;
@@ -1050,6 +1051,8 @@ export default function Members() {
             fetchMembers();
         } catch (error: any) {
             toast.error("Operation failed: " + error.message);
+        } finally {
+            setSubmitting(false);
         }
     };
 
@@ -1533,11 +1536,18 @@ export default function Members() {
                                         </div>
 
                                         <div className="flex flex-col-reverse sm:flex-row justify-end gap-2 sm:gap-3 p-6 border-t bg-muted/50 shrink-0">
-                                            <Button variant="outline" className="w-full sm:w-auto" onClick={() => setDialogOpen(false)}>
+                                            <Button variant="outline" className="w-full sm:w-auto" onClick={() => setDialogOpen(false)} disabled={submitting}>
                                                 Cancel
                                             </Button>
-                                            <Button className="gradient-primary w-full sm:w-auto" onClick={handleSubmit}>
-                                                {editingMember ? "Update Member" : "Register Member"}
+                                            <Button className="gradient-primary w-full sm:w-auto" onClick={handleSubmit} disabled={submitting}>
+                                                {submitting ? (
+                                                    <>
+                                                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                                                        {editingMember ? "Updating..." : "Registering..."}
+                                                    </>
+                                                ) : (
+                                                    editingMember ? "Update Member" : "Register Member"
+                                                )}
                                             </Button>
                                         </div>
                                     </DialogContent>

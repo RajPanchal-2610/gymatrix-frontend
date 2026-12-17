@@ -537,8 +537,18 @@ export function StaffList() {
 
 
             {/* Staff Grid */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                {filteredStaff.map((member) => (
+            {filteredStaff.length === 0 ? (
+                <div className="text-center py-12 border-2 border-dashed border-border rounded-lg bg-muted/20">
+                    <p className="text-muted-foreground mb-4">
+                        {staff.length === 0 ? "No staff members found." : "No staff members match your search."}
+                    </p>
+                    {staff.length === 0 && hasPermission('add_staff') && (
+                        <Button onClick={() => setAddDialogOpen(true)}>Add First Staff</Button>
+                    )}
+                </div>
+            ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                    {filteredStaff.map((member) => (
                     <Card
                         key={member.id}
                         className="overflow-hidden hover:shadow-lg transition-all duration-300 animate-fade-in"
@@ -624,7 +634,8 @@ export function StaffList() {
                         </CardContent>
                     </Card>
                 ))}
-            </div>
+                </div>
+            )}
         </div>
     );
 }

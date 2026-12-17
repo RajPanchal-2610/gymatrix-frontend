@@ -41,14 +41,15 @@ export function PermissionsProvider({ children }: { children: ReactNode }) {
                 return;
             }
 
-            loadedUserIdRef.current = session.user.id;
             const [permsData, roleData] = await Promise.all([
                 staffService.getMyPermissions(),
                 staffService.getMyRole()
             ]);
 
-            setPermissions(permsData.permissions || []);
+            const perms = permsData.permissions || [];
+            setPermissions(perms);
             setRole(roleData);
+            loadedUserIdRef.current = perms.length > 0 && roleData ? session.user.id : null;
         } catch (error) {
             console.error("Error fetching permissions:", error);
             setPermissions([]);

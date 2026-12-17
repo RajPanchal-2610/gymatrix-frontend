@@ -173,7 +173,7 @@ export default function MemberLogin() {
               to="/auth"
               className="text-primary hover:underline font-medium"
             >
-              Staff & Owner Login
+              Owner & Staff Login
             </Link>
           </div>
         </CardContent>

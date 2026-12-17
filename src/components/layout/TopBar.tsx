@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { GlobalSearch } from "./GlobalSearch";
 import { InstallAppDialog } from "@/components/pwa/InstallAppDialog";
+import { usePWAInstall } from "@/hooks/usePWAInstall";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -42,6 +43,7 @@ interface TopBarProps {
 
 export function TopBar({ onMenuClick, title = "Dashboard", hideMenuButton }: TopBarProps) {
   const { theme, toggleTheme } = useTheme();
+  const { hasNativePrompt, promptInstall } = usePWAInstall();
   const navigate = useNavigate();
   const location = useLocation();
   const segments = location.pathname.split("/").filter(Boolean);
@@ -175,7 +177,13 @@ export function TopBar({ onMenuClick, title = "Dashboard", hideMenuButton }: Top
         <Button
           variant="outline"
           size="sm"
-          onClick={() => setShowInstallDialog(true)}
+          onClick={async () => {
+            if (hasNativePrompt) {
+              await promptInstall();
+              return;
+            }
+            setShowInstallDialog(true);
+          }}
           className="hidden sm:inline-flex items-center gap-1.5 text-xs font-semibold h-9 border-primary/20 hover:bg-primary/10 hover:text-primary transition-colors"
           title="Install Gymatrix Desktop App"
         >

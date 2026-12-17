@@ -223,7 +223,7 @@ export default function GymRegister() {
                                 </div>
                             </div>
                             <div className="space-y-2">
-                                <Label htmlFor="adminName">Admin Name</Label>
+                                <Label htmlFor="adminName">Owner Name</Label>
                                 <div className="relative">
                                     <User className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                                     <Input
@@ -324,7 +324,24 @@ export default function GymRegister() {
                         <div className="flex items-start gap-2 pt-2">
                             <Checkbox id="terms" required />
                             <Label htmlFor="terms" className="text-sm font-normal leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70">
-                                I agree to the <Link to="/terms" className="text-primary hover:underline">Terms of Service</Link> and <Link to="/privacy" className="text-primary hover:underline">Privacy Policy</Link>
+                                I agree to the{" "}
+                                <a
+                                    href="https://gymatrix.panchaltech.in/terms"
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="text-primary hover:underline"
+                                >
+                                    Terms of Service
+                                </a>{" "}
+                                and{" "}
+                                <a
+                                    href="https://gymatrix.panchaltech.in/privacy"
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="text-primary hover:underline"
+                                >
+                                    Privacy Policy
+                                </a>
                             </Label>
                         </div>
 

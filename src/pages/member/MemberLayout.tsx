@@ -19,6 +19,7 @@ import {
   Phone,
   Loader2,
   User,
+  Download,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -42,6 +43,8 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/comp
 import { memberAuthService, MemberSessionData } from "@/services/memberAuthService";
 import { MemberBottomNav } from "@/components/layout/MemberBottomNav";
 import { MemberQrScannerModal } from "@/components/attendance/MemberQrScannerModal";
+import { InstallAppDialog } from "@/components/pwa/InstallAppDialog";
+import { usePWAInstall } from "@/hooks/usePWAInstall";
 import { useTheme } from "@/hooks/useTheme";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
@@ -87,6 +90,16 @@ export default function MemberLayout() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
   const [scannerOpen, setScannerOpen] = useState(false);
+  const [showInstallDialog, setShowInstallDialog] = useState(false);
+  const { isInstalled, hasNativePrompt, promptInstall } = usePWAInstall();
+
+  const handleInstallApp = async () => {
+    if (hasNativePrompt) {
+      await promptInstall();
+      return;
+    }
+    setShowInstallDialog(true);
+  };
 
   // Theme support
   const { theme, toggleTheme } = useTheme();
@@ -438,6 +451,19 @@ export default function MemberLayout() {
           </div>
 
           <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
+            {!isInstalled && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handleInstallApp}
+                className="h-9 text-xs gap-1.5 border-primary/20 hover:bg-primary/10 hover:text-primary app-press"
+                title="Install Gymatrix App"
+              >
+                <Download className="h-3.5 w-3.5 text-primary" />
+                <span className="hidden sm:inline">Install App</span>
+              </Button>
+            )}
+
             {/* Refresh Data Button */}
             <Button
               variant="outline"
@@ -586,6 +612,12 @@ export default function MemberLayout() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <InstallAppDialog
+        open={showInstallDialog}
+        onOpenChange={setShowInstallDialog}
+        showBanner={false}
+      />
     </div>
   );
 }

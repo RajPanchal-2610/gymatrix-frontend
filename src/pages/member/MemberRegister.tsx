@@ -194,7 +194,7 @@ export default function MemberRegister() {
               to="/auth"
               className="text-primary hover:underline font-medium"
             >
-              Staff & Owner Login
+              Owner & Staff Login
             </Link>
           </div>
         </CardContent>

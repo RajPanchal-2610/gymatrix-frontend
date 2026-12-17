@@ -353,7 +353,10 @@ export function PayrollView() {
                         <SelectValue placeholder="Year" />
                     </SelectTrigger>
                     <SelectContent>
-                        {[2024, 2025, 2026].map(y => (
+                        {Array.from(
+                            { length: Math.max(2, new Date().getFullYear() - 2026 + 2) },
+                            (_, i) => 2026 + i
+                        ).map(y => (
                             <SelectItem key={y} value={y.toString()}>{y}</SelectItem>
                         ))}
                     </SelectContent>
@@ -376,7 +379,14 @@ export function PayrollView() {
                                 </TableRow>
                             </TableHeader>
                             <TableBody>
-                                {staff.map((member) => {
+                                {staff.length === 0 && !loading ? (
+                                    <TableRow>
+                                        <TableCell colSpan={6} className="text-center py-10 text-muted-foreground">
+                                            No staff members found for payroll.
+                                        </TableCell>
+                                    </TableRow>
+                                ) : (
+                                    staff.map((member) => {
                                     const record = payrollMap[member.id];
                                     const stats = liveStatsMap[member.id];
                                     return (
@@ -453,7 +463,8 @@ export function PayrollView() {
                                             </TableCell>
                                         </TableRow>
                                     );
-                                })}
+                                })
+                                )}
                             </TableBody>
                         </Table>
                     </div>

@@ -77,12 +77,15 @@ const Tournaments = () => {
   const { data: tournaments = [], isLoading } = useQuery({
     queryKey: ['tournaments'],
     queryFn: () => tournamentService.getTournaments(),
+    staleTime: 60_000,
   });
 
-  // Fetch master data for create dialog
+  // Fetch master data only when create/edit dialog opens, and cache for 10 minutes
   const { data: masterData } = useQuery({
     queryKey: ['tournamentMasterData'],
     queryFn: () => tournamentService.getMasterData(),
+    enabled: createOpen || editOpen,
+    staleTime: 10 * 60_000,
   });
 
   // Delete mutation

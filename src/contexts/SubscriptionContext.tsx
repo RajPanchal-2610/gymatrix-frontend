@@ -56,8 +56,6 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
                 return;
             }
 
-            loadedUserIdRef.current = user.id;
-
             // 1. Try fetching subscription belonging directly to the user (for owners)
             let { data: subData } = await supabase
                 .from('subscriptions')
@@ -107,14 +105,17 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
                     `)
                     .eq('subscription_id', subData.id);
 
-                if (subFeatures) {
+                if (subFeatures && subFeatures.length > 0) {
                     setFeatures(subFeatures as any);
+                    loadedUserIdRef.current = user.id;
                 } else {
                     setFeatures([]);
+                    loadedUserIdRef.current = null;
                 }
             } else {
                 setSubscription(null);
                 setFeatures([]);
+                loadedUserIdRef.current = null;
             }
         } catch (error) {
             console.error("Error fetching subscription:", error);
