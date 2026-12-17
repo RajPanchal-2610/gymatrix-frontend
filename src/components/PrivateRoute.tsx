@@ -1,5 +1,5 @@
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Navigate, Outlet, useLocation } from "react-router-dom";
 import { supabase } from "@/lib/supabase";
 import { Loader2 } from "lucide-react";
@@ -9,30 +9,56 @@ export const PrivateRoute = ({ allowedRoles }: { allowedRoles?: string[] }) => {
     const [loading, setLoading] = useState(true);
     const [hasAccess, setHasAccess] = useState(false);
     const [redirectPath, setRedirectPath] = useState("/auth");
+    const verifiedKeyRef = useRef<string | null>(null);
+    const subscriptionExpiredRef = useRef(false);
+
+    const roleKey = allowedRoles?.join(",") || "";
 
     useEffect(() => {
+        let isMounted = true;
+        const isSuperAdminRoute = allowedRoles?.includes('SUPER_ADMIN') || location.pathname.startsWith('/admin');
+        const loginRedirect = isSuperAdminRoute ? "/admin/login" : "/auth";
+
         const checkAuth = async () => {
             try {
                 if (location.pathname === "/dashboard-2") {
-                    setHasAccess(true);
-                    setLoading(false);
+                    if (isMounted) {
+                        setHasAccess(true);
+                        setLoading(false);
+                    }
                     return;
                 }
 
                 const { data: { session } } = await supabase.auth.getSession();
 
                 if (!session) {
-                    setHasAccess(false);
-                    const isSuperAdminRoute = allowedRoles?.includes('SUPER_ADMIN') || location.pathname.startsWith('/admin');
-                    setRedirectPath(isSuperAdminRoute ? "/admin/login" : "/auth");
-                    setLoading(false);
+                    verifiedKeyRef.current = null;
+                    subscriptionExpiredRef.current = false;
+                    if (isMounted) {
+                        setHasAccess(false);
+                        setRedirectPath(loginRedirect);
+                        setLoading(false);
+                    }
+                    return;
+                }
+
+                const currentKey = `${session.user.id}:${roleKey}`;
+                if (verifiedKeyRef.current === currentKey && !subscriptionExpiredRef.current) {
+                    if (isMounted) {
+                        setHasAccess(true);
+                        setLoading(false);
+                    }
                     return;
                 }
 
                 // If no specific role required, just logged in is enough
                 if (!allowedRoles || allowedRoles.length === 0) {
-                    setHasAccess(true);
-                    setLoading(false);
+                    verifiedKeyRef.current = currentKey;
+                    subscriptionExpiredRef.current = false;
+                    if (isMounted) {
+                        setHasAccess(true);
+                        setLoading(false);
+                    }
                     return;
                 }
 
@@ -73,6 +99,7 @@ export const PrivateRoute = ({ allowedRoles }: { allowedRoles?: string[] }) => {
                 const hasRequiredRole = allowedRoles.some(role => allUserRoleNames.includes(role));
 
                 setHasAccess(hasRequiredRole);
+                let isExpired = false;
 
                 // Check Subscription for Gym Admin / Staff
                 if (hasRequiredRole && allowedRoles.includes('GYM_ADMIN')) {
@@ -80,7 +107,7 @@ export const PrivateRoute = ({ allowedRoles }: { allowedRoles?: string[] }) => {
                     const targetUserId = gymStaff ? (gymStaff.gyms as any).owner_id : session.user.id;
 
                     // 1. Try to find an ACTIVE or TRIAL subscription first
-                    let { data: subs, error: subError } = await supabase
+                    let { data: subs } = await supabase
                         .from('subscriptions')
                         .select('status, end_date')
                         .eq('user_id', targetUserId)
@@ -101,7 +128,6 @@ export const PrivateRoute = ({ allowedRoles }: { allowedRoles?: string[] }) => {
 
                     const sub = subs && subs.length > 0 ? subs[0] : null;
 
-                    let isExpired = false;
                     if (!sub) {
                         isExpired = true; 
                     } else {
@@ -120,6 +146,8 @@ export const PrivateRoute = ({ allowedRoles }: { allowedRoles?: string[] }) => {
                         }
                     }
 
+                    subscriptionExpiredRef.current = isExpired;
+
                     if (isExpired && location.pathname !== '/pricing') {
                         setRedirectPath("/pricing");
                         setHasAccess(false);
@@ -129,19 +157,44 @@ export const PrivateRoute = ({ allowedRoles }: { allowedRoles?: string[] }) => {
                 // Decide redirect based on what role they MIGHT have if not the correct one?
                 // simple fallback
                 if (!hasRequiredRole) {
+                    verifiedKeyRef.current = null;
                     setRedirectPath("/auth");
+                } else if (!isExpired) {
+                    verifiedKeyRef.current = currentKey;
                 }
 
             } catch (err) {
                 console.error("Auth check exception", err);
+                verifiedKeyRef.current = null;
                 setHasAccess(false);
             } finally {
-                setLoading(false);
+                if (isMounted) {
+                    setLoading(false);
+                }
             }
         };
 
         checkAuth();
-    }, [allowedRoles, location.pathname]);
+
+        const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+            if (location.pathname === "/dashboard-2") return;
+            if (event === 'SIGNED_OUT' || !session) {
+                verifiedKeyRef.current = null;
+                subscriptionExpiredRef.current = false;
+                setHasAccess(false);
+                setRedirectPath(loginRedirect);
+                setLoading(false);
+            } else if (event === 'SIGNED_IN') {
+                verifiedKeyRef.current = null;
+                checkAuth();
+            }
+        });
+
+        return () => {
+            isMounted = false;
+            subscription.unsubscribe();
+        };
+    }, [roleKey, location.pathname]);
 
     if (loading) {
         return (

@@ -1,6 +1,9 @@
 import { createRoot } from "react-dom/client";
 import App from "./App.tsx";
 import "./index.css";
+import { installAuthFetchInterceptor } from "./lib/authFetchInterceptor";
+
+installAuthFetchInterceptor();
 
 // Register Service Worker for PWA (Desktop & Mobile app installation)
 if ("serviceWorker" in navigator && import.meta.env.PROD) {

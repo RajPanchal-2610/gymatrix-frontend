@@ -3,6 +3,20 @@ const BACKEND_URL = import.meta.env.VITE_BACKEND_URL || 'http://localhost:5000';
 const TOKEN_KEY = 'gymatrix_member_token';
 const DATA_KEY = 'gymatrix_member_data';
 
+function isTokenExpired(token: string): boolean {
+  try {
+    const parts = token.split('.');
+    if (parts.length !== 3) return true;
+    const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+    const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), '=');
+    const payload = JSON.parse(atob(padded));
+    if (typeof payload.exp !== 'number') return false;
+    return payload.exp * 1000 <= Date.now();
+  } catch {
+    return true;
+  }
+}
+
 export interface MemberSessionData {
   id: number;
   full_name: string;
@@ -26,7 +40,13 @@ export interface MemberSessionData {
 
 export const memberAuthService = {
   getStoredToken(): string | null {
-    return localStorage.getItem(TOKEN_KEY);
+    const token = localStorage.getItem(TOKEN_KEY);
+    if (!token) return null;
+    if (isTokenExpired(token)) {
+      this.logout();
+      return null;
+    }
+    return token;
   },
 
   getStoredMember(): MemberSessionData | null {
@@ -40,7 +60,7 @@ export const memberAuthService = {
   },
 
   isLoggedIn(): boolean {
-    return !!localStorage.getItem(TOKEN_KEY);
+    return !!this.getStoredToken();
   },
 
   saveSession(token: string, member: MemberSessionData) {

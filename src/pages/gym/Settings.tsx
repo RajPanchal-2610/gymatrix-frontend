@@ -537,9 +537,23 @@ export default function Settings() {
     if (!gymId) return;
     try {
       setSavingNotif(true);
+      const existingOverdue = currentGym?.notification_settings?.overdue_payment;
+      const payload = {
+        ...(currentGym?.notification_settings || {}),
+        ...notifSettings,
+        overdue_payment: {
+          ...notifSettings.overdue_payment,
+          ...(existingOverdue?.payment_due_grace_days !== undefined && {
+            payment_due_grace_days: existingOverdue.payment_due_grace_days,
+          }),
+          ...(existingOverdue?.new_member_due_days !== undefined && {
+            new_member_due_days: existingOverdue.new_member_due_days,
+          }),
+        },
+      };
       const { error } = await supabase
         .from('gyms')
-        .update({ notification_settings: notifSettings })
+        .update({ notification_settings: payload })
         .eq('id', gymId);
 
       if (error) throw error;
@@ -796,7 +810,7 @@ export default function Settings() {
           </TabsTrigger>
           <TabsTrigger value="notifications" className="flex items-center gap-2 py-2.5 data-[state=active]:bg-background data-[state=active]:shadow-sm">
             <Bell className="h-4 w-4" />
-            <span className="text-xs sm:text-sm font-medium">In-App Notifications</span>
+            <span className="text-xs sm:text-sm font-medium">App & Push Notifications</span>
           </TabsTrigger>
           <TabsTrigger value="whatsapp" className="flex items-center gap-2 py-2.5 data-[state=active]:bg-background data-[state=active]:shadow-sm">
             <MessageSquare className="h-4 w-4" />
@@ -1433,53 +1447,6 @@ export default function Settings() {
                 />
                 <p className="text-[11px] text-muted-foreground">
                   The daily time when payment reminders will be sent.
-                </p>
-              </div>
-
-              {/* Default Invoice Due Date (in Days) */}
-              <div className="space-y-1.5 pt-1">
-                <Label htmlFor="notifSettingsGraceDays" className="text-xs font-semibold text-foreground/90 flex items-center gap-1.5">
-                  <Calendar className="h-3.5 w-3.5 text-rose-500" />
-                  Default Invoice Due Date (in Days)
-                </Label>
-                <div className="flex items-center gap-2.5">
-                  <Input
-                    id="notifSettingsGraceDays"
-                    type="number"
-                    min={0}
-                    max={365}
-                    value={notifSettings.overdue_payment.payment_due_grace_days ?? ""}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      const resolved = val === "" ? ("" as any) : Math.max(0, parseInt(val) || 0);
-                      setNotifSettings({
-                        ...notifSettings,
-                        overdue_payment: {
-                          ...notifSettings.overdue_payment,
-                          payment_due_grace_days: resolved,
-                          new_member_due_days: resolved,
-                        }
-                      });
-                    }}
-                    onBlur={() => {
-                      if (notifSettings.overdue_payment.payment_due_grace_days === ("" as any)) {
-                        setNotifSettings({
-                          ...notifSettings,
-                          overdue_payment: {
-                            ...notifSettings.overdue_payment,
-                            payment_due_grace_days: 0,
-                            new_member_due_days: 0,
-                          }
-                        });
-                      }
-                    }}
-                    className="h-9 w-28 text-sm font-semibold text-center"
-                    placeholder="0"
-                  />
-                  <span className="text-xs text-muted-foreground font-medium shrink-0">Days from Join/Renewal</span>
-                </div>
-                <p className="text-[11px] text-muted-foreground">
-                  Number of days after joining or renewal when the invoice payment is due (e.g. 5 days sets the invoice due date to 5 days after joining or renewing; 0 means due immediately on the same day).
                 </p>
               </div>
             </div>

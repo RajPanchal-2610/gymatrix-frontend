@@ -841,28 +841,6 @@ export default function GymDashboard() {
                                     loading={dashboardLoading}
                                 />
                             )}
-                            {hasPermission('view_staff_attendance') && (
-                                <StatCard
-                                    title="Today's Check-ins"
-                                    value={todayCheckIns.length}
-                                    change="Staff arrivals today"
-                                    changeType="neutral"
-                                    icon={Activity}
-                                    iconClassName="gradient-accent"
-                                    loading={dashboardLoading}
-                                />
-                            )}
-                            {hasPermission('view_staff') && (
-                                <StatCard
-                                    title="Total Staff"
-                                    value={stats.totalStaff}
-                                    change="Active staff"
-                                    changeType="neutral"
-                                    icon={UserCog}
-                                    iconClassName="bg-warning"
-                                    loading={dashboardLoading}
-                                />
-                            )}
                             {hasPermission('view_revenue_summary') && (
                                 <StatCard
                                     title="Pending Dues"
@@ -871,28 +849,6 @@ export default function GymDashboard() {
                                     changeType="negative"
                                     icon={IndianRupee}
                                     iconClassName="bg-red-500"
-                                    loading={dashboardLoading}
-                                />
-                            )}
-                            {hasPermission('view_inventory') && (
-                                <StatCard
-                                    title="Needs Maintenance"
-                                    value={stats.pendingMaintenance}
-                                    change="Pending repairs"
-                                    changeType={stats.pendingMaintenance > 0 ? "negative" : "neutral"}
-                                    icon={Wrench}
-                                    iconClassName="bg-orange-500"
-                                    loading={dashboardLoading}
-                                />
-                            )}
-                            {hasPermission('view_inventory') && (
-                                <StatCard
-                                    title="Active Inventory"
-                                    value={stats.activeInventory}
-                                    change="Total items"
-                                    changeType="neutral"
-                                    icon={Package}
-                                    iconClassName="bg-indigo-500"
                                     loading={dashboardLoading}
                                 />
                             )}

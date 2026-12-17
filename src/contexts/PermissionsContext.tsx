@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState, ReactNode } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, ReactNode } from 'react';
 import { staffService } from '@/services/staffService';
 import { supabase } from '@/lib/supabase';
 
@@ -28,17 +28,20 @@ export function PermissionsProvider({ children }: { children: ReactNode }) {
         staffRoleName?: string | null;
     } | null>(null);
     const [loading, setLoading] = useState(true);
+    const loadedUserIdRef = useRef<string | null>(null);
 
     const fetchPermissions = async () => {
         try {
             const { data: { session } } = await supabase.auth.getSession();
             if (!session) {
+                loadedUserIdRef.current = null;
                 setPermissions([]);
                 setRole(null);
                 setLoading(false);
                 return;
             }
 
+            loadedUserIdRef.current = session.user.id;
             const [permsData, roleData] = await Promise.all([
                 staffService.getMyPermissions(),
                 staffService.getMyRole()
@@ -58,10 +61,13 @@ export function PermissionsProvider({ children }: { children: ReactNode }) {
     useEffect(() => {
         fetchPermissions();
 
-        const { data: { subscription } } = supabase.auth.onAuthStateChange((event) => {
-            if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED') {
-                fetchPermissions();
+        const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+            if (event === 'SIGNED_IN') {
+                if (session?.user?.id && loadedUserIdRef.current !== session.user.id) {
+                    fetchPermissions();
+                }
             } else if (event === 'SIGNED_OUT') {
+                loadedUserIdRef.current = null;
                 setPermissions([]);
                 setRole(null);
                 setLoading(false);

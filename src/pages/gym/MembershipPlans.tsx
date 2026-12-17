@@ -221,9 +221,16 @@ export default function MembershipPlans() {
                                                             <SelectValue />
                                                         </SelectTrigger>
                                                         <SelectContent>
-                                                            <SelectItem value="day">Days</SelectItem>
-                                                            <SelectItem value="month">Months</SelectItem>
-                                                            <SelectItem value="year">Years</SelectItem>
+                                                            {(() => {
+                                                                const isSingular = Number(formData.duration_value) === 1;
+                                                                return (
+                                                                    <>
+                                                                        <SelectItem value="day">{isSingular ? "Day" : "Days"}</SelectItem>
+                                                                        <SelectItem value="month">{isSingular ? "Month" : "Months"}</SelectItem>
+                                                                        <SelectItem value="year">{isSingular ? "Year" : "Years"}</SelectItem>
+                                                                    </>
+                                                                );
+                                                            })()}
                                                         </SelectContent>
                                                     </Select>
                                                 </div>
@@ -269,11 +276,6 @@ export default function MembershipPlans() {
                                     <CardHeader>
                                         <CardTitle className="flex items-center justify-between gap-2 text-base sm:text-lg font-bold">
                                             <span>{plan.name}</span>
-                                            {plan.is_active ? (
-                                                <Badge variant="outline" className="text-success border-success bg-success/10">Active</Badge>
-                                            ) : (
-                                                <Badge variant="outline" className="text-muted-foreground">Inactive</Badge>
-                                            )}
                                         </CardTitle>
                                         <div className="flex items-baseline gap-1 mt-1">
                                             <span className="text-2xl sm:text-3xl font-extrabold text-foreground">{Number(plan.price).toLocaleString('en-US', { style: 'currency', currency: 'INR' })}</span>

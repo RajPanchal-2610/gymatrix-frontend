@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState, ReactNode } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, ReactNode } from 'react';
 import { supabase } from '@/lib/supabase';
 
 export interface SubscriptionFeature {
@@ -43,16 +43,20 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
     const [subscription, setSubscription] = useState<Subscription | null>(null);
     const [features, setFeatures] = useState<SubscriptionFeature[]>([]);
     const [loading, setLoading] = useState(true);
+    const loadedUserIdRef = useRef<string | null>(null);
 
     const fetchSubscription = async () => {
         try {
             const { data: { user } } = await supabase.auth.getUser();
             if (!user) {
+                loadedUserIdRef.current = null;
                 setSubscription(null);
                 setFeatures([]);
                 setLoading(false);
                 return;
             }
+
+            loadedUserIdRef.current = user.id;
 
             // 1. Try fetching subscription belonging directly to the user (for owners)
             let { data: subData } = await supabase
@@ -124,12 +128,14 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
     useEffect(() => {
         fetchSubscription();
 
-        // Listen for auth changes to re-fetch - using silent fetch
-        const { data: { subscription } } = supabase.auth.onAuthStateChange((event) => {
-            if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED') {
-                // Fetch in background, do not set loading to true
-                fetchSubscription();
+        // Listen for auth changes to re-fetch - skip redundant refetch on tab focus
+        const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+            if (event === 'SIGNED_IN') {
+                if (session?.user?.id && loadedUserIdRef.current !== session.user.id) {
+                    fetchSubscription();
+                }
             } else if (event === 'SIGNED_OUT') {
+                loadedUserIdRef.current = null;
                 setSubscription(null);
                 setFeatures([]);
                 setLoading(false);

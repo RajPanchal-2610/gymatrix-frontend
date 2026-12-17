@@ -136,11 +136,31 @@ export default function MemberLayout() {
 
   useEffect(() => {
     if (!memberAuthService.isLoggedIn()) {
-      navigate("/member/login");
+      navigate("/member/login", { replace: true });
       return;
     }
     setMember(memberAuthService.getStoredMember());
     loadData();
+
+    const handleAuthChange = () => {
+      if (!memberAuthService.isLoggedIn()) {
+        navigate("/member/login", { replace: true });
+      }
+    };
+
+    const handleStorageChange = (e: StorageEvent) => {
+      if (e.key === "gymatrix_member_token" || e.key === null) {
+        handleAuthChange();
+      }
+    };
+
+    window.addEventListener("member-auth-changed", handleAuthChange);
+    window.addEventListener("storage", handleStorageChange);
+
+    return () => {
+      window.removeEventListener("member-auth-changed", handleAuthChange);
+      window.removeEventListener("storage", handleStorageChange);
+    };
   }, [navigate]);
 
   // Close mobile sidebar on route change
