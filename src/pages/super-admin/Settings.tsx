@@ -44,7 +44,8 @@ export default function Settings() {
     waba_id: '',
     access_token: '',
     webhook_verify_token: 'gymatrix_meta_webhook_secret_2026',
-    default_country_code: '91'
+    default_country_code: '91',
+    credit_allocation_mode: 'shared' as 'shared' | 'per_gym'
   });
   const [loadingMetaConfig, setLoadingMetaConfig] = useState(false);
   const [savingMetaConfig, setSavingMetaConfig] = useState(false);
@@ -690,6 +691,41 @@ export default function Settings() {
                           onChange={(e) => setMetaConfig({ ...metaConfig, default_country_code: e.target.value })}
                         />
                         <p className="text-[11px] text-muted-foreground">Country code without '+' to prepend to 10-digit mobile numbers</p>
+                      </div>
+                    </div>
+
+                    <div className="p-4 rounded-xl border bg-muted/20 space-y-2">
+                      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                        <div>
+                          <Label className="text-sm font-semibold">Multi-Gym WhatsApp Credit Mode</Label>
+                          <p className="text-xs text-muted-foreground mt-0.5">
+                            Choose whether an owner's monthly WhatsApp plan quota is shared across all their gyms (default) or given separately to each gym.
+                          </p>
+                        </div>
+                        <div className="flex gap-1 bg-background p-1 rounded-lg border shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => setMetaConfig({ ...metaConfig, credit_allocation_mode: 'shared' })}
+                            className={`px-3 py-1.5 rounded-md text-xs font-medium transition-all ${
+                              (metaConfig.credit_allocation_mode || 'shared') === 'shared'
+                                ? 'bg-primary text-primary-foreground shadow-xs font-semibold'
+                                : 'text-muted-foreground hover:text-foreground'
+                            }`}
+                          >
+                            Shared (Default)
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setMetaConfig({ ...metaConfig, credit_allocation_mode: 'per_gym' })}
+                            className={`px-3 py-1.5 rounded-md text-xs font-medium transition-all ${
+                              metaConfig.credit_allocation_mode === 'per_gym'
+                                ? 'bg-primary text-primary-foreground shadow-xs font-semibold'
+                                : 'text-muted-foreground hover:text-foreground'
+                            }`}
+                          >
+                            Per Gym
+                          </button>
+                        </div>
                       </div>
                     </div>
 

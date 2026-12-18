@@ -1370,25 +1370,57 @@ export default function Pricing() {
 
                     {/* Wallet Summary */}
                     {waWallet && (
-                        <div className="grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-border/60 bg-card border border-border/70 rounded-2xl shadow-sm shrink-0 overflow-hidden">
-                            <div className="px-5 py-3.5 flex flex-col justify-center">
-                                <span className="text-[10px] uppercase font-bold text-muted-foreground tracking-wider whitespace-nowrap">Plan Allowance</span>
-                                <span className="text-base font-extrabold text-foreground mt-0.5 whitespace-nowrap">
-                                    {waWallet.plan_quota_used} / {waWallet.plan_monthly_quota} <span className="text-xs font-medium text-muted-foreground">used</span>
-                                </span>
+                        <div className="space-y-3 shrink-0">
+                            <div className="grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-border/60 bg-card border border-border/70 rounded-2xl shadow-sm overflow-hidden">
+                                <div className="px-5 py-3.5 flex flex-col justify-center">
+                                    <span className="text-[10px] uppercase font-bold text-muted-foreground tracking-wider whitespace-nowrap">
+                                        {waWallet.credit_allocation_mode === 'per_gym' ? 'Plan Allowance (Per Gym)' : 'Shared Plan Allowance'}
+                                    </span>
+                                    <span className="text-base font-extrabold text-foreground mt-0.5 whitespace-nowrap">
+                                        {waWallet.plan_quota_used} / {waWallet.plan_monthly_quota} <span className="text-xs font-medium text-muted-foreground">used</span>
+                                    </span>
+                                </div>
+                                <div className="px-5 py-3.5 flex flex-col justify-center">
+                                    <span className="text-[10px] uppercase font-bold text-muted-foreground tracking-wider whitespace-nowrap">Shared Extra Credits</span>
+                                    <span className="text-base font-extrabold text-amber-500 mt-0.5 whitespace-nowrap">
+                                        +{Number(waWallet.addon_credits_balance || 0).toLocaleString()} <span className="text-xs font-medium text-amber-500/80">msgs</span>
+                                    </span>
+                                </div>
+                                <div className="px-5 py-3.5 flex flex-col justify-center bg-emerald-500/5">
+                                    <span className="text-[10px] uppercase font-bold text-emerald-700/80 dark:text-emerald-400/80 tracking-wider whitespace-nowrap">Total Available</span>
+                                    <span className="text-lg font-black text-emerald-600 dark:text-emerald-400 mt-0.5 whitespace-nowrap">
+                                        {(Math.max(0, (waWallet.plan_monthly_quota || 0) - (waWallet.plan_quota_used || 0)) + (waWallet.addon_credits_balance || 0)).toLocaleString()} msgs
+                                    </span>
+                                </div>
                             </div>
-                            <div className="px-5 py-3.5 flex flex-col justify-center">
-                                <span className="text-[10px] uppercase font-bold text-muted-foreground tracking-wider whitespace-nowrap">Shared Extra Credits</span>
-                                <span className="text-base font-extrabold text-amber-500 mt-0.5 whitespace-nowrap">
-                                    +{Number(waWallet.addon_credits_balance || 0).toLocaleString()} <span className="text-xs font-medium text-amber-500/80">msgs</span>
-                                </span>
-                            </div>
-                            <div className="px-5 py-3.5 flex flex-col justify-center bg-emerald-500/5">
-                                <span className="text-[10px] uppercase font-bold text-emerald-700/80 dark:text-emerald-400/80 tracking-wider whitespace-nowrap">Total Available</span>
-                                <span className="text-lg font-black text-emerald-600 dark:text-emerald-400 mt-0.5 whitespace-nowrap">
-                                    {(Math.max(0, (waWallet.plan_monthly_quota || 0) - (waWallet.plan_quota_used || 0)) + (waWallet.addon_credits_balance || 0)).toLocaleString()} msgs
-                                </span>
-                            </div>
+
+                            {Array.isArray(waWallet.branch_usage) && waWallet.branch_usage.length > 0 && (
+                                <div className="bg-card border border-border/70 rounded-xl px-4 py-3">
+                                    <div className="text-[10px] uppercase font-bold text-muted-foreground tracking-wider mb-2">
+                                        Credits Used by Gym
+                                    </div>
+                                    <div className="flex flex-wrap gap-2">
+                                        {waWallet.branch_usage.map((b: any) => (
+                                            <div
+                                                key={b.gym_id}
+                                                className={`flex items-center gap-2 px-3 py-1.5 rounded-lg border text-xs ${
+                                                    b.is_current
+                                                        ? "border-primary/40 bg-primary/5"
+                                                        : "border-border/60 bg-muted/30"
+                                                }`}
+                                            >
+                                                <span className="font-semibold text-foreground">{b.gym_name}</span>
+                                                <span className="text-muted-foreground">
+                                                    {waWallet.credit_allocation_mode === 'per_gym'
+                                                        ? `${b.plan_quota_used}/${b.plan_monthly_quota} mo`
+                                                        : `${b.plan_quota_used} used this mo`}{' '}
+                                                    · {b.total_messages_sent} total sent
+                                                </span>
+                                            </div>
+                                        ))}
+                                    </div>
+                                </div>
+                            )}
                         </div>
                     )}
                 </div>

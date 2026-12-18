@@ -17,6 +17,14 @@ function isTokenExpired(token: string): boolean {
   }
 }
 
+export interface MemberGymOption {
+  member_id: number;
+  gym_id: number;
+  gym_name: string;
+  gym_logo?: string | null;
+  member_status?: string;
+}
+
 export interface MemberSessionData {
   id: number;
   full_name: string;
@@ -144,6 +152,28 @@ export const memberAuthService = {
       throw err;
     }
 
+    return data;
+  },
+
+  async switchGym(gymId: number): Promise<{ token: string; member: MemberSessionData; available_gyms?: MemberGymOption[] }> {
+    const token = this.getStoredToken();
+    if (!token) throw new Error('Not authenticated');
+
+    const res = await fetch(`${BACKEND_URL}/api/members/switch-gym`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ gymId }),
+    });
+
+    const data = await res.json();
+    if (!res.ok) {
+      throw new Error(data.error || 'Failed to switch gym');
+    }
+
+    this.saveSession(data.token, data.member);
     return data;
   },
 

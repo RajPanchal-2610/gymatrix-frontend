@@ -20,6 +20,9 @@ import {
   Loader2,
   User,
   Download,
+  ChevronsUpDown,
+  Check,
+  Building2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -40,7 +43,7 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { memberAuthService, MemberSessionData } from "@/services/memberAuthService";
+import { memberAuthService, MemberSessionData, MemberGymOption } from "@/services/memberAuthService";
 import { MemberBottomNav } from "@/components/layout/MemberBottomNav";
 import { MemberQrScannerModal } from "@/components/attendance/MemberQrScannerModal";
 import { InstallAppDialog } from "@/components/pwa/InstallAppDialog";
@@ -91,6 +94,7 @@ export default function MemberLayout() {
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
   const [scannerOpen, setScannerOpen] = useState(false);
   const [showInstallDialog, setShowInstallDialog] = useState(false);
+  const [switchingGym, setSwitchingGym] = useState(false);
   const { isInstalled, hasNativePrompt, promptInstall } = usePWAInstall();
 
   const handleInstallApp = async () => {
@@ -192,6 +196,23 @@ export default function MemberLayout() {
     loadData();
   };
 
+  const availableGyms: MemberGymOption[] = dashboardData?.availableGyms || [];
+
+  const handleSwitchGym = async (targetGymId: number) => {
+    if (switchingGym || targetGymId === member?.gym_id) return;
+    try {
+      setSwitchingGym(true);
+      const res = await memberAuthService.switchGym(targetGymId);
+      setMember(res.member);
+      await loadData();
+      toast.success(`Switched to ${res.member.gym_name}`);
+    } catch (err: any) {
+      toast.error(err.message || "Failed to switch gym");
+    } finally {
+      setSwitchingGym(false);
+    }
+  };
+
   if (loading) {
     return (
       <div className="min-h-screen bg-background flex flex-col items-center justify-center space-y-4">
@@ -233,31 +254,87 @@ export default function MemberLayout() {
       >
         {/* Brand / Gym Header */}
         <div className="h-16 flex items-center justify-between px-3 border-b border-border">
-          <Link
-            to="/member/dashboard"
-            className={cn(
-              "flex items-center gap-3 overflow-hidden transition-all duration-200 cursor-pointer",
-              sidebarCollapsed ? "justify-center w-full" : "flex-1"
-            )}
-          >
-            <div className="h-10 w-10 rounded-lg bg-white p-1 border border-border flex items-center justify-center flex-shrink-0 shadow-sm overflow-hidden">
-              <img
-                src={member?.gym_logo || "/logo.png"}
-                alt="Gymatrix Logo"
-                className="h-full w-full object-contain"
-              />
-            </div>
-            {!sidebarCollapsed && (
-              <div className="flex flex-col min-w-0">
-                <span className="font-bold text-sm leading-tight truncate text-foreground">
-                  {member?.gym_name || "GYMATRIX"}
-                </span>
-                <span className="text-[11px] font-semibold text-primary uppercase tracking-wider">
-                  Member Portal
-                </span>
+          {availableGyms.length > 1 ? (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button
+                  type="button"
+                  disabled={switchingGym}
+                  className={cn(
+                    "flex items-center gap-3 overflow-hidden transition-all duration-200 cursor-pointer rounded-lg hover:bg-muted/60 p-1 -ml-1 text-left",
+                    sidebarCollapsed ? "justify-center w-full" : "flex-1 min-w-0"
+                  )}
+                >
+                  <div className="h-10 w-10 rounded-lg bg-white p-1 border border-border flex items-center justify-center flex-shrink-0 shadow-sm overflow-hidden">
+                    <img
+                      src={member?.gym_logo || "/logo.png"}
+                      alt="Gymatrix Logo"
+                      className="h-full w-full object-contain"
+                    />
+                  </div>
+                  {!sidebarCollapsed && (
+                    <>
+                      <div className="flex flex-col min-w-0 flex-1">
+                        <span className="font-bold text-sm leading-tight truncate text-foreground">
+                          {member?.gym_name || "GYMATRIX"}
+                        </span>
+                        <span className="text-[11px] font-semibold text-primary uppercase tracking-wider">
+                          Member Portal
+                        </span>
+                      </div>
+                      <ChevronsUpDown className="h-4 w-4 text-muted-foreground shrink-0" />
+                    </>
+                  )}
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent className="w-56" align="start" side={sidebarCollapsed ? "right" : "bottom"}>
+                <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">
+                  Switch Gym
+                </DropdownMenuLabel>
+                {availableGyms.map((g) => (
+                  <DropdownMenuItem
+                    key={g.gym_id}
+                    onClick={() => handleSwitchGym(g.gym_id)}
+                    className="cursor-pointer flex items-center justify-between gap-2"
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <Building2 className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+                      <span className="truncate text-sm font-medium">{g.gym_name}</span>
+                    </div>
+                    {g.gym_id === member?.gym_id && (
+                      <Check className="h-4 w-4 text-primary shrink-0" />
+                    )}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          ) : (
+            <Link
+              to="/member/dashboard"
+              className={cn(
+                "flex items-center gap-3 overflow-hidden transition-all duration-200 cursor-pointer",
+                sidebarCollapsed ? "justify-center w-full" : "flex-1"
+              )}
+            >
+              <div className="h-10 w-10 rounded-lg bg-white p-1 border border-border flex items-center justify-center flex-shrink-0 shadow-sm overflow-hidden">
+                <img
+                  src={member?.gym_logo || "/logo.png"}
+                  alt="Gymatrix Logo"
+                  className="h-full w-full object-contain"
+                />
               </div>
-            )}
-          </Link>
+              {!sidebarCollapsed && (
+                <div className="flex flex-col min-w-0">
+                  <span className="font-bold text-sm leading-tight truncate text-foreground">
+                    {member?.gym_name || "GYMATRIX"}
+                  </span>
+                  <span className="text-[11px] font-semibold text-primary uppercase tracking-wider">
+                    Member Portal
+                  </span>
+                </div>
+              )}
+            </Link>
+          )}
 
           {/* Desktop Collapse Toggle */}
           {!sidebarCollapsed && (
@@ -451,6 +528,40 @@ export default function MemberLayout() {
           </div>
 
           <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
+            {availableGyms.length > 1 && (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={switchingGym}
+                    className="lg:hidden h-9 text-xs gap-1 max-w-[130px] border-primary/20 app-press"
+                  >
+                    <Building2 className="h-3.5 w-3.5 text-primary shrink-0" />
+                    <span className="truncate">{member?.gym_name || "Gym"}</span>
+                    <ChevronsUpDown className="h-3 w-3 text-muted-foreground shrink-0" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent className="w-56" align="end">
+                  <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">
+                    Switch Gym
+                  </DropdownMenuLabel>
+                  {availableGyms.map((g) => (
+                    <DropdownMenuItem
+                      key={g.gym_id}
+                      onClick={() => handleSwitchGym(g.gym_id)}
+                      className="cursor-pointer flex items-center justify-between gap-2"
+                    >
+                      <span className="truncate text-sm font-medium">{g.gym_name}</span>
+                      {g.gym_id === member?.gym_id && (
+                        <Check className="h-4 w-4 text-primary shrink-0" />
+                      )}
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
+
             {!isInstalled && (
               <Button
                 variant="outline"

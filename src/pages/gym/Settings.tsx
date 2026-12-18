@@ -1524,6 +1524,39 @@ export default function Settings() {
 
           <Separator />
 
+          {Array.isArray(waWallet?.branch_usage) && waWallet.branch_usage.length > 0 && (
+            <div className="rounded-xl border border-border/70 bg-muted/20 p-3.5 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <div className="text-xs font-semibold text-foreground">Credits Used by Gym</div>
+                <span className="text-[11px] text-muted-foreground">
+                  {waWallet.credit_allocation_mode === 'per_gym'
+                    ? 'Per-Gym Plan Quota'
+                    : `Shared Pool: ${waWallet.plan_quota_used}/${waWallet.plan_monthly_quota} used`}
+                </span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                {waWallet.branch_usage.map((b: any) => (
+                  <div
+                    key={b.gym_id}
+                    className={`flex items-center justify-between gap-2 px-3 py-2 rounded-lg border text-xs ${
+                      b.is_current
+                        ? "border-primary/40 bg-primary/5"
+                        : "border-border/60 bg-card"
+                    }`}
+                  >
+                    <span className="font-semibold truncate">{b.gym_name}</span>
+                    <span className="text-muted-foreground whitespace-nowrap">
+                      {waWallet.credit_allocation_mode === 'per_gym'
+                        ? `${b.plan_quota_used}/${b.plan_monthly_quota} mo`
+                        : `${b.plan_quota_used} used`}{' '}
+                      · {b.total_messages_sent} sent
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
           {/* Granular Event Toggles */}
           <div className={`space-y-4 ${!waSettings.is_automated_enabled ? "opacity-50 pointer-events-none" : ""}`}>
             <div>

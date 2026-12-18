@@ -1,9 +1,12 @@
 import { useState } from "react";
 import { NavLink, useLocation } from "react-router-dom";
-import { LayoutGrid, Building2, Check } from "lucide-react";
+import { LayoutGrid, Building2, Check, PlusCircle } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useVisibleNavItems } from "@/hooks/useNavigationItems";
 import { useGym } from "@/hooks/useGym";
+import { usePermissions } from "@/contexts/PermissionsContext";
+import { CreateGymDialog } from "@/components/gym/CreateGymDialog";
+import { toast } from "sonner";
 import {
   Drawer,
   DrawerContent,
@@ -38,9 +41,11 @@ const ADMIN_PRIMARY_TITLES = [
 
 export function MobileBottomNav() {
   const [moreOpen, setMoreOpen] = useState(false);
+  const [createGymOpen, setCreateGymOpen] = useState(false);
   const location = useLocation();
   const { isAdmin, visibleMainItems, visibleBottomItems } = useVisibleNavItems();
-  const { gyms, gymId, switchGym } = useGym();
+  const { gyms, gymId, switchGym, refreshGyms } = useGym();
+  const { role } = usePermissions();
 
   const allVisible = [...visibleMainItems, ...visibleBottomItems];
   const priorityList = isAdmin ? ADMIN_PRIMARY_TITLES : GYM_PRIMARY_TITLES;
@@ -145,24 +150,30 @@ export function MobileBottomNav() {
           </DrawerHeader>
 
           <div className="px-4 pb-6 overflow-y-auto space-y-5">
-            {!isAdmin && gyms.length > 1 && (
+            {!isAdmin && (gyms.length > 1 || role?.isOwner) && (
               <div className="space-y-2">
                 <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground px-1">
-                  Switch Gym
+                  {gyms.length > 1 ? "Switch Gym" : "My Gym"}
                 </p>
                 <div className="chip-scroll pb-1">
                   {gyms.map((gym) => {
                     const active = gym.id === gymId;
+                    const isInactive = gym.is_active === false;
                     return (
                       <button
                         key={gym.id}
                         type="button"
                         onClick={() => {
+                          if (isInactive) {
+                            toast.error("This gym is inactive due to subscription limits. Upgrade your plan to switch to it.");
+                            return;
+                          }
                           switchGym(gym.id);
                           setMoreOpen(false);
                         }}
                         className={cn(
                           "snap-start shrink-0 flex items-center gap-2 px-3.5 py-2 rounded-full border text-xs font-medium app-press",
+                          isInactive && "opacity-60",
                           active
                             ? "bg-primary text-primary-foreground border-primary"
                             : "bg-secondary/60 text-foreground border-border"
@@ -174,6 +185,19 @@ export function MobileBottomNav() {
                       </button>
                     );
                   })}
+                  {role?.isOwner && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMoreOpen(false);
+                        setCreateGymOpen(true);
+                      }}
+                      className="snap-start shrink-0 flex items-center gap-1.5 px-3.5 py-2 rounded-full border border-dashed border-primary/50 bg-primary/5 text-primary text-xs font-semibold app-press"
+                    >
+                      <PlusCircle className="h-3.5 w-3.5" />
+                      <span>Create New Gym</span>
+                    </button>
+                  )}
                 </div>
               </div>
             )}
@@ -212,6 +236,12 @@ export function MobileBottomNav() {
           </div>
         </DrawerContent>
       </Drawer>
+
+      <CreateGymDialog
+        open={createGymOpen}
+        onOpenChange={setCreateGymOpen}
+        onSuccess={refreshGyms}
+      />
     </>
   );
 }
