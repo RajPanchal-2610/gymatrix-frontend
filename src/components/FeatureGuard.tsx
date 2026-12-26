@@ -5,12 +5,12 @@ import { Loader2 } from 'lucide-react';
 
 interface FeatureGuardProps {
     children: ReactNode;
-    feature: string | string[];
+    feature?: string | string[];
     redirectTo?: string;
 }
 
 export function FeatureGuard({ children, feature, redirectTo = "/" }: FeatureGuardProps) {
-    const { hasFeature, loading } = useSubscription();
+    const { hasFeature, isSubscriptionActive, loading } = useSubscription();
 
     if (loading) {
         return (
@@ -20,9 +20,11 @@ export function FeatureGuard({ children, feature, redirectTo = "/" }: FeatureGua
         );
     }
 
-    const allowed = Array.isArray(feature)
-        ? feature.some((f) => hasFeature(f))
-        : hasFeature(feature);
+    const allowed = feature
+        ? Array.isArray(feature)
+            ? feature.some((f) => hasFeature(f))
+            : hasFeature(feature)
+        : isSubscriptionActive;
 
     if (!allowed) {
         return <Navigate to={redirectTo} replace />;

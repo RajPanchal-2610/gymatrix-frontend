@@ -611,13 +611,16 @@ export default function DietWorkoutPlans() {
         try {
             toast.loading(`Generating PDF for ${plan.gym_members?.full_name}...`, { id: "export-pdf" });
             
+            const currentGym = gyms.find(g => g.id === gymId);
+            const gymLogo = currentGym?.logo_url;
+
             // Get full items
             if (type === "diet") {
                 const full = await dietWorkoutService.getDietPlanWithItems(plan.id);
-                await pdfExportService.exportDietPlan(full, gymName);
+                await pdfExportService.exportDietPlan(full, gymName, gymLogo);
             } else {
                 const full = await dietWorkoutService.getWorkoutPlanWithItems(plan.id);
-                await pdfExportService.exportWorkoutPlan(full, gymName);
+                await pdfExportService.exportWorkoutPlan(full, gymName, gymLogo);
             }
             
             toast.success("PDF downloaded successfully", { id: "export-pdf" });

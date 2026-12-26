@@ -240,8 +240,8 @@ export default function MemberLayout() {
   // Active page title
   const currentNav = navItems.find((n) => location.pathname.startsWith(n.path));
   const activeTitle = currentNav ? currentNav.title : "Member Portal";
-  const isHome =
-    location.pathname === "/member/dashboard" || location.pathname === "/member";
+  const memberSegments = location.pathname.split("/").filter(Boolean);
+  const showMobileBack = memberSegments.length > 2;
 
   return (
     <div className="min-h-screen bg-background text-foreground flex">
@@ -498,7 +498,7 @@ export default function MemberLayout() {
         {/* Top Header Bar */}
         <header className="min-h-14 lg:h-16 safe-top border-b border-border bg-card/80 backdrop-blur-xl sticky top-0 z-30 px-3 sm:px-6 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
-            {!isHome ? (
+            {showMobileBack ? (
               <Button
                 variant="ghost"
                 size="icon"
@@ -518,7 +518,10 @@ export default function MemberLayout() {
               </div>
             )}
             <div className="min-w-0">
-              <h1 className="text-base sm:text-lg font-bold leading-tight tracking-tight text-foreground truncate">
+              <p className="lg:hidden text-[11px] font-semibold text-primary truncate leading-tight">
+                {member?.gym_name || "GYMATRIX"}
+              </p>
+              <h1 className="text-sm sm:text-lg font-bold leading-tight tracking-tight text-foreground truncate">
                 {activeTitle}
               </h1>
               <p className="text-xs text-muted-foreground hidden sm:block">

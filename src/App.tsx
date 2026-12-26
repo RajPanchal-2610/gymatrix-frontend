@@ -193,7 +193,11 @@ const App = () => {
                         </PermissionGuard>
                       </FeatureGuard>
                     } />
-                    <Route path="/notifications" element={<GymNotifications />} />
+                    <Route path="/notifications" element={
+                      <FeatureGuard>
+                        <GymNotifications />
+                      </FeatureGuard>
+                    } />
                     <Route path="/profile" element={<GymProfile />} />
                     <Route path="/my-attendance-payroll" element={<MyAttendancePayroll />} />
                     <Route path="/trainer-leads" element={<TrainerLeads />} />

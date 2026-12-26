@@ -100,7 +100,7 @@ export function AppSidebar({ collapsed, onCollapsedChange }: AppSidebarProps) {
   const location = useLocation();
   const navigate = useNavigate();
   const isAdmin = location.pathname.startsWith("/admin");
-  const { hasFeature, loading: subscriptionLoading } = useSubscription();
+  const { hasFeature, isSubscriptionActive, loading: subscriptionLoading } = useSubscription();
   const { hasPermission, role, loading: permissionsLoading } = usePermissions();
   const { gyms, gymId, switchGym, refreshGyms } = useGym();
   const [createGymOpen, setCreateGymOpen] = useState(false);
@@ -171,6 +171,8 @@ export function AppSidebar({ collapsed, onCollapsedChange }: AppSidebarProps) {
     // Feature checks for Gym Admins (non-super-admin)
     if (!isAdmin) {
       if (subscriptionLoading || permissionsLoading) return null;
+
+      if (item.title === "Notifications" && !isSubscriptionActive) return null;
 
       // 1. Module Feature Checks
       if (item.title === "Members" && !hasFeature("Member Management")) return null;

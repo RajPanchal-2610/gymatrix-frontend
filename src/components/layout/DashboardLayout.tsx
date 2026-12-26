@@ -3,8 +3,10 @@ import { AppSidebar } from "./AppSidebar";
 import { TopBar } from "./TopBar";
 import { MobileBottomNav } from "./MobileBottomNav";
 import { cn } from "@/lib/utils";
-import { Outlet, useLocation } from "react-router-dom";
+import { Outlet, useLocation, Navigate } from "react-router-dom";
 import { useGym } from "@/hooks/useGym";
+import { useSubscription } from "@/hooks/useSubscription";
+import { usePermissions } from "@/contexts/PermissionsContext";
 import { ConflictResolutionDialog } from "../gym/ConflictResolutionDialog";
 import { AlertTriangle } from "lucide-react";
 
@@ -19,11 +21,22 @@ export function DashboardLayout({ children, title, hideSidebar = false }: Dashbo
   const [mobileOpen, setMobileOpen] = useState(false);
   const location = useLocation();
   const { isGymInactive } = useGym();
+  const { isSubscriptionActive, loading: subscriptionLoading } = useSubscription();
+  const { role, loading: permissionsLoading } = usePermissions();
+
+  const isAdmin = location.pathname.startsWith("/admin");
+  const isOwner = role?.isOwner || role?.name?.toLowerCase() === "owner";
+  const isPlanExpired = !isAdmin && !subscriptionLoading && !isSubscriptionActive;
+  const effectiveHideSidebar = hideSidebar || isPlanExpired;
 
   // Close mobile sidebar on route change
   useEffect(() => {
     setMobileOpen(false);
   }, [location.pathname]);
+
+  if (isPlanExpired && !permissionsLoading && isOwner && location.pathname !== "/pricing") {
+    return <Navigate to="/pricing" replace />;
+  }
 
   // Function to get title from current path if not provided
   const getPageTitle = () => {
@@ -62,7 +75,7 @@ export function DashboardLayout({ children, title, hideSidebar = false }: Dashbo
   return (
     <div className="min-h-screen bg-background">
       {/* Mobile Overlay */}
-      {mobileOpen && !hideSidebar && (
+      {mobileOpen && !effectiveHideSidebar && (
         <div
           className="fixed inset-0 bg-background/80 backdrop-blur-sm z-30 lg:hidden"
           onClick={() => setMobileOpen(false)}
@@ -70,7 +83,7 @@ export function DashboardLayout({ children, title, hideSidebar = false }: Dashbo
       )}
 
       {/* Sidebar - Hidden on mobile by default */}
-      {!hideSidebar && (
+      {!effectiveHideSidebar && (
         <div className={cn(
           "lg:block",
           mobileOpen ? "block" : "hidden"
@@ -86,13 +99,13 @@ export function DashboardLayout({ children, title, hideSidebar = false }: Dashbo
       <div
         className={cn(
           "transition-all duration-300",
-          hideSidebar ? "" : (sidebarCollapsed ? "lg:ml-16" : "lg:ml-64")
+          effectiveHideSidebar ? "" : (sidebarCollapsed ? "lg:ml-16" : "lg:ml-64")
         )}
       >
         <TopBar
           title={getPageTitle()}
           onMenuClick={() => setMobileOpen(!mobileOpen)}
-          hideMenuButton={hideSidebar}
+          hideMenuButton={effectiveHideSidebar}
         />
         {isGymInactive && (
           <div className="bg-amber-500/10 border-b border-amber-500/20 px-6 py-2.5 flex items-center gap-2 text-amber-600 dark:text-amber-500 font-bold text-xs">
@@ -102,7 +115,7 @@ export function DashboardLayout({ children, title, hideSidebar = false }: Dashbo
         )}
         <main className={cn(
           "p-4 lg:p-6 animate-fade-in overflow-x-hidden",
-          !hideSidebar && "pb-24 lg:pb-6"
+          !effectiveHideSidebar && "pb-24 lg:pb-6"
         )}>
           {children || <Outlet />}
         </main>
@@ -110,7 +123,7 @@ export function DashboardLayout({ children, title, hideSidebar = false }: Dashbo
       </div>
 
       {/* Mobile App Bottom Navigation */}
-      {!hideSidebar && <MobileBottomNav />}
+      {!effectiveHideSidebar && <MobileBottomNav />}
     </div>
   );
 }

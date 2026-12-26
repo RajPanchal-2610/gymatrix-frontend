@@ -562,6 +562,8 @@ export default function Pricing() {
                 .from('subscriptions')
                 .select('status, end_date')
                 .eq('user_id', user.id)
+                .order('created_at', { ascending: false })
+                .limit(1)
                 .maybeSingle();
 
             if (!data) {
@@ -569,22 +571,20 @@ export default function Pricing() {
                 return;
             }
 
-            const isTrial = data.status.toLowerCase() === 'trial';
-            const isActive = data.status.toLowerCase() === 'active';
+            const status = (data.status || '').toLowerCase();
+            const isAllowedStatus = status === 'trial' || status === 'active';
 
-            if (isActive) {
-                setIsExpired(false);
+            if (isAllowedStatus && data.end_date) {
+                const endStr = String(data.end_date);
+                const endDate = parseISO(endStr);
+                if (!endStr.includes('T')) {
+                    endDate.setHours(23, 59, 59, 999);
+                }
+                setIsExpired(endDate < new Date());
                 return;
             }
 
-            if (isTrial) {
-                const endDate = parseISO(data.end_date);
-                const now = new Date();
-                setIsExpired(endDate < now);
-                return;
-            }
-
-            setIsExpired(true);
+            setIsExpired(!isAllowedStatus);
         } catch (error) {
             console.error("Error checking subscription:", error);
             setIsExpired(true);
@@ -980,25 +980,29 @@ export default function Pricing() {
                 </p>
             </div>
 
-            <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as any)} className="w-full">
+            <Tabs value={isExpired && (activeTab === 'extensions' || activeTab === 'whatsapp') ? 'plans' : activeTab} onValueChange={(v) => setActiveTab(v as any)} className="w-full">
                 <div className="flex justify-center mb-10">
-                    <TabsList className="grid w-full max-w-2xl grid-cols-2 sm:grid-cols-4 h-auto p-1.5 gap-1">
+                    <TabsList className={`grid w-full ${isExpired ? 'max-w-md grid-cols-2' : 'max-w-2xl grid-cols-2 sm:grid-cols-4'} h-auto p-1.5 gap-1`}>
                         <TabsTrigger value="plans" className="py-2 text-xs sm:text-sm font-medium">
                             Plans
                         </TabsTrigger>
-                        <TabsTrigger value="extensions" className="py-2 text-xs sm:text-sm font-medium">
-                            Plan Extensions
-                        </TabsTrigger>
-                        <TabsTrigger value="whatsapp" className="py-2 text-xs sm:text-sm font-medium">
-                            WhatsApp Credits
-                        </TabsTrigger>
+                        {!isExpired && (
+                            <TabsTrigger value="extensions" className="py-2 text-xs sm:text-sm font-medium">
+                                Plan Extensions
+                            </TabsTrigger>
+                        )}
+                        {!isExpired && (
+                            <TabsTrigger value="whatsapp" className="py-2 text-xs sm:text-sm font-medium">
+                                WhatsApp Credits
+                            </TabsTrigger>
+                        )}
                         <TabsTrigger value="history" className="py-2 text-xs sm:text-sm font-medium">
                             Billing & History
                         </TabsTrigger>
                     </TabsList>
                 </div>
 
-                {activeTab === 'extensions' && (
+                {!isExpired && activeTab === 'extensions' && (
                 <div className="mt-0">
                     {subscription && subscription.status?.toLowerCase() !== 'trial' && extensionPricing.length > 0 ? (
                         <div className="max-w-7xl mx-auto mb-12">
@@ -1175,13 +1179,18 @@ export default function Pricing() {
                         <CardHeader className="pb-3 text-center sm:text-left">
                             <CardTitle className="flex flex-col sm:flex-row items-center gap-2">
                                 Your Current Subscription
-                                <Badge
-                                    variant={subscription.status.toLowerCase() === 'expired' ? "destructive" : "default"}
-                                    className={subscription.status.toLowerCase() === 'active' ? 'bg-primary text-primary-foreground text-xs' :
-                                        subscription.status.toLowerCase() === 'trial' ? 'bg-blue-500 text-white text-xs' : ''}
-                                >
-                                    {subscription.status.charAt(0).toUpperCase() + subscription.status.slice(1)}
-                                </Badge>
+                                {(() => {
+                                    const displayStatus = isExpired ? 'expired' : subscription.status.toLowerCase();
+                                    return (
+                                        <Badge
+                                            variant={displayStatus === 'expired' ? "destructive" : "default"}
+                                            className={displayStatus === 'active' ? 'bg-primary text-primary-foreground text-xs' :
+                                                displayStatus === 'trial' ? 'bg-blue-500 text-white text-xs' : ''}
+                                        >
+                                            {displayStatus.charAt(0).toUpperCase() + displayStatus.slice(1)}
+                                        </Badge>
+                                    );
+                                })()}
                             </CardTitle>
                         </CardHeader>
                         <CardContent className="flex flex-col sm:flex-row justify-between items-center text-sm">
@@ -1256,7 +1265,7 @@ export default function Pricing() {
                                         <CardHeader>
                                             <div className="flex justify-between items-start gap-2">
                                                 <CardTitle className="text-2xl font-bold">{plan.name}</CardTitle>
-                                                {subscription?.plan_id === plan.id && subscription?.status?.toLowerCase() === 'active' && (
+                                                {!isExpired && subscription?.plan_id === plan.id && subscription?.status?.toLowerCase() === 'active' && (
                                                     <Badge variant="outline" className="bg-emerald-50 text-emerald-700 border-emerald-200">Current Plan</Badge>
                                                 )}
                                             </div>
@@ -1317,7 +1326,7 @@ export default function Pricing() {
                                         <CardFooter className="pt-4">
                                             {(() => {
                                                 const isDowngrade = isPlanDowngrade(plan);
-                                                const isCurrentPlan = subscription?.plan_id === plan.id && subscription.status?.toLowerCase() === 'active';
+                                                const isCurrentPlan = !isExpired && subscription?.plan_id === plan.id && subscription.status?.toLowerCase() === 'active';
                                                 const isDisabled = isCurrentPlan || isDowngrade;
 
                                                 return (

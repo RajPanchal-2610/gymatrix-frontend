@@ -53,7 +53,8 @@ export function TopBar({ onMenuClick, title = "Dashboard", hideMenuButton }: Top
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
   const [showInstallDialog, setShowInstallDialog] = useState(false);
 
-  const { gymId } = useGym();
+  const { gyms, gymId } = useGym();
+  const currentGym = gyms.find((g) => g.id === gymId);
   const { hasPermission, role, refreshPermissions } = usePermissions();
   const canViewFinance = hasPermission('view_payments');
 
@@ -146,7 +147,7 @@ export function TopBar({ onMenuClick, title = "Dashboard", hideMenuButton }: Top
 
   return (
     <header className="min-h-14 lg:h-16 safe-top border-b border-border bg-card/80 backdrop-blur-xl sticky top-0 z-30 flex items-center justify-between px-3 sm:px-4 lg:px-6">
-      <div className="flex items-center gap-2 sm:gap-4 min-w-0">
+      <div className="flex items-center gap-2.5 sm:gap-4 min-w-0">
         {showMobileBack ? (
           <Button
             variant="ghost"
@@ -157,19 +158,43 @@ export function TopBar({ onMenuClick, title = "Dashboard", hideMenuButton }: Top
           >
             <ChevronLeft className="h-5 w-5" />
           </Button>
-        ) : !hideMenuButton ? (
-          <Button
-            variant="ghost"
-            size="icon"
-            className="hidden shrink-0"
-            onClick={onMenuClick}
-          >
-            <Menu className="h-5 w-5" />
-          </Button>
-        ) : null}
-        <h1 className="text-base sm:text-xl font-semibold text-foreground truncate max-w-[160px] min-[390px]:max-w-[210px] sm:max-w-none" title={title}>
-          {title}
-        </h1>
+        ) : (
+          <>
+            <div className="lg:hidden h-8 w-8 rounded-lg bg-white p-0.5 border border-border flex items-center justify-center shrink-0 overflow-hidden">
+              {!isAdminRoute && currentGym?.logo_url ? (
+                <img
+                  src={currentGym.logo_url}
+                  alt={currentGym.name}
+                  className="h-full w-full object-cover rounded-[6px]"
+                />
+              ) : (
+                <img
+                  src="/logo.png"
+                  alt="Gymatrix Logo"
+                  className="h-full w-full object-contain"
+                />
+              )}
+            </div>
+            {!hideMenuButton && (
+              <Button
+                variant="ghost"
+                size="icon"
+                className="hidden shrink-0"
+                onClick={onMenuClick}
+              >
+                <Menu className="h-5 w-5" />
+              </Button>
+            )}
+          </>
+        )}
+        <div className="min-w-0">
+          <p className="lg:hidden text-[11px] font-semibold text-primary truncate leading-tight">
+            {!isAdminRoute && currentGym?.name ? currentGym.name : "Gymatrix"}
+          </p>
+          <h1 className="text-sm sm:text-xl font-semibold text-foreground truncate leading-tight max-w-[160px] min-[390px]:max-w-[210px] sm:max-w-none" title={title}>
+            {title}
+          </h1>
+        </div>
       </div>
 
       <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">

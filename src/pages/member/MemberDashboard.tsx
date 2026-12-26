@@ -992,7 +992,7 @@ export default function MemberDashboard({ defaultSection }: MemberDashboardProps
                         <div className="p-3.5 rounded-xl border bg-rose-500/10 border-rose-500/20 text-center">
                           <p className="text-xs text-muted-foreground font-medium">Protein</p>
                           <p className="text-xl font-bold text-rose-500 mt-0.5">
-                            🥩 {dietPlan.totalProtein || 0}g
+                            💪 {dietPlan.totalProtein || 0}g
                           </p>
                         </div>
                         <div className="p-3.5 rounded-xl border bg-amber-500/10 border-amber-500/20 text-center">
@@ -1039,7 +1039,7 @@ export default function MemberDashboard({ defaultSection }: MemberDashboardProps
                             </div>
                             <div className="flex items-center gap-3 text-xs font-mono text-muted-foreground flex-shrink-0">
                               {Number(meal.calories) > 0 && <span>🔥 {meal.calories} kcal</span>}
-                              {Number(meal.protein) > 0 && <span>🥩 {meal.protein}g P</span>}
+                              {Number(meal.protein) > 0 && <span>💪 {meal.protein}g P</span>}
                               {Number(meal.carbs) > 0 && <span>🍚 {meal.carbs}g C</span>}
                               {Number(meal.fat) > 0 && <span>🥑 {meal.fat}g F</span>}
                             </div>

@@ -1,6 +1,7 @@
 import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
 import { format } from "date-fns";
+import { loadPdfLogoDataUrl } from "@/utils/pdfImage";
 import { 
     DietPlan, DietPlanItem, WorkoutPlan, WorkoutPlanItem, 
     DAY_LABELS, MEAL_TYPES 
@@ -18,18 +19,28 @@ export const pdfExportService = {
     /**
      * Export a Diet Plan to PDF
      */
-    async exportDietPlan(plan: DietPlan, gymName: string) {
+    async exportDietPlan(plan: DietPlan, gymName: string, gymLogo?: string | null) {
         const doc = new jsPDF() as jsPDFWithAutoTable;
         const pageWidth = doc.internal.pageSize.getWidth();
+        const logoDataUrl = await loadPdfLogoDataUrl(gymLogo);
 
         // 1. Header
-        doc.setFontSize(22);
-        doc.setTextColor(40, 44, 52);
-        doc.text(gymName.toUpperCase(), pageWidth / 2, 20, { align: "center" });
-        
-        doc.setFontSize(16);
-        doc.setTextColor(100);
-        doc.text("PERSONALIZED DIET PLAN", pageWidth / 2, 30, { align: "center" });
+        const textStartX = logoDataUrl ? 34 : 14;
+        if (logoDataUrl) {
+            doc.addImage(logoDataUrl, "PNG", 14, 12, 16, 16);
+        }
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(18);
+        doc.setTextColor(17, 24, 39);
+        doc.text(gymName, textStartX, 20);
+
+        doc.setFont("helvetica", "normal");
+        doc.setFontSize(10);
+        doc.setTextColor(37, 99, 235);
+        doc.text("PERSONALIZED DIET PLAN", textStartX, 26);
+
+        doc.setDrawColor(229, 231, 235);
+        doc.line(14, 33, pageWidth - 14, 33);
 
         // 2. Plan Info
         doc.setFontSize(11);
@@ -62,7 +73,7 @@ export const pdfExportService = {
             }
 
             doc.setFontSize(12);
-            doc.setTextColor(33, 150, 243); // Primary color
+            doc.setTextColor(37, 99, 235); // Brand primary blue
             
             const totalCals = dayItems.reduce((acc, i) => acc + (i.calories || 0), 0);
             const dayText = totalCals > 0 
@@ -86,7 +97,7 @@ export const pdfExportService = {
                 head: [['Meal', 'Food Item', 'Qty', 'Cals', 'P/C/F', 'Notes']],
                 body: tableData,
                 theme: 'striped',
-                headStyles: { fillColor: [33, 150, 243], textColor: [255, 255, 255] },
+                headStyles: { fillColor: [37, 99, 235], textColor: [255, 255, 255] },
                 margin: { left: 14, right: 14 },
                 styles: { fontSize: 9 }
             });
@@ -109,18 +120,28 @@ export const pdfExportService = {
     /**
      * Export a Workout Plan to PDF
      */
-    async exportWorkoutPlan(plan: WorkoutPlan, gymName: string) {
+    async exportWorkoutPlan(plan: WorkoutPlan, gymName: string, gymLogo?: string | null) {
         const doc = new jsPDF() as jsPDFWithAutoTable;
         const pageWidth = doc.internal.pageSize.getWidth();
+        const logoDataUrl = await loadPdfLogoDataUrl(gymLogo);
 
         // 1. Header
-        doc.setFontSize(22);
-        doc.setTextColor(40, 44, 52);
-        doc.text(gymName.toUpperCase(), pageWidth / 2, 20, { align: "center" });
-        
-        doc.setFontSize(16);
-        doc.setTextColor(100);
-        doc.text("PERSONALIZED WORKOUT PLAN", pageWidth / 2, 30, { align: "center" });
+        const textStartX = logoDataUrl ? 34 : 14;
+        if (logoDataUrl) {
+            doc.addImage(logoDataUrl, "PNG", 14, 12, 16, 16);
+        }
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(18);
+        doc.setTextColor(17, 24, 39);
+        doc.text(gymName, textStartX, 20);
+
+        doc.setFont("helvetica", "normal");
+        doc.setFontSize(10);
+        doc.setTextColor(37, 99, 235);
+        doc.text("PERSONALIZED WORKOUT PLAN", textStartX, 26);
+
+        doc.setDrawColor(229, 231, 235);
+        doc.line(14, 33, pageWidth - 14, 33);
 
         // 2. Plan Info
         doc.setFontSize(11);
@@ -152,7 +173,7 @@ export const pdfExportService = {
             }
 
             doc.setFontSize(12);
-            doc.setTextColor(233, 30, 99); // Pink-ish color for workouts
+            doc.setTextColor(37, 99, 235); // Brand primary blue
             
             const muscles = Array.from(new Set(dayItems.map(i => i.muscle_group).filter(Boolean))).join(", ");
             const dayText = muscles 
@@ -177,7 +198,7 @@ export const pdfExportService = {
                 head: [['Exercise', 'Muscle', 'Sets', 'Reps', 'Weight', 'Rest', 'Notes']],
                 body: tableData,
                 theme: 'striped',
-                headStyles: { fillColor: [233, 30, 99], textColor: [255, 255, 255] },
+                headStyles: { fillColor: [37, 99, 235], textColor: [255, 255, 255] },
                 margin: { left: 14, right: 14 },
                 styles: { fontSize: 8 }
             });

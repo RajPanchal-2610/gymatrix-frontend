@@ -10,8 +10,10 @@ import {
     PlusCircle,
     Eye,
     Edit,
-    Trash2
+    Trash2,
+    Download
 } from "lucide-react";
+import { downloadPaymentReceiptPdf } from "@/utils/paymentReceiptPdf";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -36,7 +38,8 @@ import { ViewPaymentDialog } from "@/components/payments/ViewPaymentDialog";
 import { EditPaymentDialog } from "@/components/payments/EditPaymentDialog";
 
 export default function GymPayments() {
-    const { gymId, loading: gymLoading } = useGym();
+    const { gyms, gymId, loading: gymLoading } = useGym();
+    const currentGym = gyms.find((g) => g.id === gymId);
     const { hasPermission, role, permissions } = usePermissions();
     const [payments, setPayments] = useState<GymMembershipPayment[]>([]);
     const [loading, setLoading] = useState(true);
@@ -136,6 +139,43 @@ export default function GymPayments() {
                 return <Badge className="bg-destructive/10 text-destructive hover:bg-destructive/20"><AlertCircle className="h-3 w-3 mr-1" /> Unpaid</Badge>;
             default:
                 return <Badge variant="secondary">{status}</Badge>;
+        }
+    };
+
+    const handleDownloadReceipt = async (payment: GymMembershipPayment) => {
+        try {
+            const history = payment.gym_membership_history as any;
+            const planTitle =
+                history?.gym_membership_plans?.name ||
+                payment.remarks ||
+                "Gym Membership Plan";
+            const validity =
+                history?.start_date && history?.end_date
+                    ? `${history.start_date} to ${history.end_date}`
+                    : null;
+
+            const fileName = await downloadPaymentReceiptPdf({
+                invoiceId: payment.id,
+                createdAt: payment.created_at,
+                billingDate: payment.billing_date,
+                planTitle,
+                validity,
+                totalAmount: Number(payment.total_amount || 0),
+                paidAmount: Number(payment.paid_amount || 0),
+                dueAmount: Number(payment.due_amount || 0),
+                paymentStatus: payment.payment_status,
+                memberName: payment.gym_members?.full_name,
+                memberPhone: (payment.gym_members as any)?.phone,
+                gymName: currentGym?.name,
+                gymLogo: currentGym?.logo_url,
+                gymAddress: (currentGym as any)?.address,
+                gymPhone: (currentGym as any)?.phone,
+                transactions: payment.gym_payment_transactions || [],
+            });
+            toast.success(`Downloaded ${fileName}`);
+        } catch (err) {
+            console.error("Receipt PDF download error:", err);
+            toast.error("Failed to download receipt PDF");
         }
     };
 
@@ -375,6 +415,16 @@ export default function GymPayments() {
                                                                 <Eye className="h-4 w-4" />
                                                             </Button>
 
+                                                            <Button
+                                                                variant="ghost"
+                                                                size="icon"
+                                                                className="h-8 w-8 text-emerald-600 hover:text-emerald-700 hover:bg-emerald-500/10"
+                                                                onClick={() => handleDownloadReceipt(payment)}
+                                                                title="Download Receipt PDF"
+                                                            >
+                                                                <Download className="h-4 w-4" />
+                                                            </Button>
+
                                                             {hasPermission('edit_payments') && (
                                                                 <Button
                                                                     variant="ghost"
@@ -510,6 +560,16 @@ export default function GymPayments() {
                                                     title="View Details"
                                                 >
                                                     <Eye className="h-4 w-4" />
+                                                </Button>
+
+                                                <Button
+                                                    variant="ghost"
+                                                    size="icon"
+                                                    className="h-8 w-8 text-emerald-600 hover:text-emerald-700 hover:bg-emerald-500/10"
+                                                    onClick={() => handleDownloadReceipt(payment)}
+                                                    title="Download Receipt PDF"
+                                                >
+                                                    <Download className="h-4 w-4" />
                                                 </Button>
 
                                                 {hasPermission('edit_payments') && (

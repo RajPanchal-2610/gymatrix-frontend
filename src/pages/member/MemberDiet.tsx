@@ -1,6 +1,8 @@
-import { Apple } from "lucide-react";
+import { useMemo, useState } from "react";
+import { Apple, Calendar } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { cn } from "@/lib/utils";
 import { useMemberPortal } from "./MemberLayout";
 
 const DAY_NAMES: Record<number, string> = {
@@ -13,9 +15,47 @@ const DAY_NAMES: Record<number, string> = {
   7: "Sunday",
 };
 
+const SHORT_DAY_NAMES: Record<number, string> = {
+  1: "Mon",
+  2: "Tue",
+  3: "Wed",
+  4: "Thu",
+  5: "Fri",
+  6: "Sat",
+  7: "Sun",
+};
+
 export default function MemberDiet() {
   const { dashboardData } = useMemberPortal();
   const dietPlan = dashboardData?.dietPlan;
+  const [selectedDay, setSelectedDay] = useState<number | "all">("all");
+
+  const dayGroups = useMemo(() => {
+    const items: any[] = dietPlan?.gym_diet_plan_items || [];
+    const groups = new Map<number, any[]>();
+
+    for (const item of items) {
+      const day = Number(item.day_of_week) || 0;
+      if (!groups.has(day)) groups.set(day, []);
+      groups.get(day)!.push(item);
+    }
+
+    return Array.from(groups.entries())
+      .sort(([a], [b]) => a - b)
+      .map(([day, dayItems]) => ({
+        day,
+        label: DAY_NAMES[day] || "Daily",
+        shortLabel: SHORT_DAY_NAMES[day] || "Daily",
+        items: dayItems.sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0)),
+        calories: dayItems.reduce((sum, m) => sum + Number(m.calories || 0), 0),
+        protein: dayItems.reduce((sum, m) => sum + Number(m.protein || 0), 0),
+      }));
+  }, [dietPlan]);
+
+  const visibleGroups =
+    selectedDay === "all"
+      ? dayGroups
+      : dayGroups.filter((g) => g.day === selectedDay);
 
   return (
     <div className="space-y-6 animate-in fade-in-50 duration-200">
@@ -49,7 +89,7 @@ export default function MemberDiet() {
           </div>
         </CardHeader>
         <CardContent>
-          {!dietPlan?.gym_diet_plan_items?.length ? (
+          {!dayGroups.length ? (
             <div className="text-center py-12 space-y-2">
               <Apple className="h-10 w-10 mx-auto text-muted-foreground/60" />
               <p className="text-sm font-semibold">No diet plan assigned yet</p>
@@ -70,7 +110,7 @@ export default function MemberDiet() {
                 <div className="p-3.5 rounded-xl border bg-rose-500/10 border-rose-500/20 text-center">
                   <p className="text-xs text-muted-foreground font-medium">Protein</p>
                   <p className="text-xl font-bold text-rose-500 mt-0.5">
-                    🥩 {dietPlan.totalProtein || 0}g
+                    💪 {dietPlan.totalProtein || 0}g
                   </p>
                 </div>
                 <div className="p-3.5 rounded-xl border bg-amber-500/10 border-amber-500/20 text-center">
@@ -87,39 +127,92 @@ export default function MemberDiet() {
                 </div>
               </div>
 
-              {/* Meals List */}
-              <div className="space-y-3">
-                {dietPlan.gym_diet_plan_items.map((meal: any) => (
-                  <div
-                    key={meal.id}
-                    className="p-4 rounded-xl border border-border/80 bg-muted/20 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 hover:bg-muted/30 transition-colors"
+              {/* Daywise Filter Bar */}
+              <div className="flex items-center gap-2 overflow-x-auto pb-1">
+                <button
+                  type="button"
+                  onClick={() => setSelectedDay("all")}
+                  className={cn(
+                    "px-3 py-1.5 rounded-full text-xs font-semibold border shrink-0 transition-colors",
+                    selectedDay === "all"
+                      ? "bg-primary text-primary-foreground border-primary"
+                      : "bg-secondary/50 text-muted-foreground border-border hover:text-foreground"
+                  )}
+                >
+                  All Days ({dayGroups.length})
+                </button>
+                {dayGroups.map((group) => (
+                  <button
+                    key={group.day}
+                    type="button"
+                    onClick={() => setSelectedDay(group.day)}
+                    className={cn(
+                      "px-3 py-1.5 rounded-full text-xs font-semibold border shrink-0 transition-colors",
+                      selectedDay === group.day
+                        ? "bg-primary text-primary-foreground border-primary"
+                        : "bg-secondary/50 text-muted-foreground border-border hover:text-foreground"
+                    )}
                   >
-                    <div className="space-y-1">
+                    {group.shortLabel} ({group.items.length})
+                  </button>
+                ))}
+              </div>
+
+              {/* Daywise Meals List */}
+              <div className="space-y-6">
+                {visibleGroups.map((group) => (
+                  <div key={group.day} className="space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/60 pb-2">
                       <div className="flex items-center gap-2">
-                        <Badge variant="secondary" className="capitalize text-xs font-semibold">
-                          {meal.meal_type ? String(meal.meal_type).replace(/_/g, " ") : "Meal"}
-                        </Badge>
-                        <span className="text-xs text-muted-foreground font-mono">
-                          • {DAY_NAMES[meal.day_of_week] || "Daily"}
-                        </span>
-                        {meal.quantity && (
-                          <span className="text-xs text-muted-foreground">
-                            • Qty: {meal.quantity}
+                        <Calendar className="h-4 w-4 text-primary" />
+                        <h3 className="text-sm sm:text-base font-bold text-foreground">
+                          {group.label}
+                        </h3>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        {group.calories > 0 && (
+                          <span className="text-xs font-mono text-muted-foreground">
+                            🔥 {group.calories} kcal • 💪 {group.protein}g P
                           </span>
                         )}
+                        <Badge variant="secondary" className="text-xs">
+                          {group.items.length} {group.items.length === 1 ? "meal" : "meals"}
+                        </Badge>
                       </div>
-                      <p className="font-semibold text-sm sm:text-base">
-                        {meal.food_item || meal.food_items || "Healthy Food Item"}
-                      </p>
-                      {meal.notes && (
-                        <p className="text-xs text-muted-foreground italic">{meal.notes}</p>
-                      )}
                     </div>
-                    <div className="flex items-center gap-3 text-xs font-mono text-muted-foreground flex-shrink-0">
-                      {Number(meal.calories) > 0 && <span>🔥 {meal.calories} kcal</span>}
-                      {Number(meal.protein) > 0 && <span>🥩 {meal.protein}g P</span>}
-                      {Number(meal.carbs) > 0 && <span>🍚 {meal.carbs}g C</span>}
-                      {Number(meal.fat) > 0 && <span>🥑 {meal.fat}g F</span>}
+
+                    <div className="space-y-3">
+                      {group.items.map((meal: any) => (
+                        <div
+                          key={meal.id}
+                          className="p-4 rounded-xl border border-border/80 bg-muted/20 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 hover:bg-muted/30 transition-colors"
+                        >
+                          <div className="space-y-1">
+                            <div className="flex items-center flex-wrap gap-2">
+                              <Badge variant="secondary" className="capitalize text-xs font-semibold">
+                                {meal.meal_type ? String(meal.meal_type).replace(/_/g, " ") : "Meal"}
+                              </Badge>
+                              {meal.quantity && (
+                                <span className="text-xs text-muted-foreground">
+                                  • Qty: {meal.quantity}
+                                </span>
+                              )}
+                            </div>
+                            <p className="font-semibold text-sm sm:text-base">
+                              {meal.food_item || meal.food_items || "Healthy Food Item"}
+                            </p>
+                            {meal.notes && (
+                              <p className="text-xs text-muted-foreground italic">{meal.notes}</p>
+                            )}
+                          </div>
+                          <div className="flex items-center flex-wrap gap-3 text-xs font-mono text-muted-foreground flex-shrink-0">
+                            {Number(meal.calories) > 0 && <span>🔥 {meal.calories} kcal</span>}
+                            {Number(meal.protein) > 0 && <span>💪 {meal.protein}g P</span>}
+                            {Number(meal.carbs) > 0 && <span>🍚 {meal.carbs}g C</span>}
+                            {Number(meal.fat) > 0 && <span>🥑 {meal.fat}g F</span>}
+                          </div>
+                        </div>
+                      ))}
                     </div>
                   </div>
                 ))}

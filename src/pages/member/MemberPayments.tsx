@@ -5,7 +5,7 @@ import {
   CreditCard,
   Clock,
   FileText,
-  Printer,
+  Download,
   QrCode,
   Copy,
   Check,
@@ -17,6 +17,7 @@ import {
   CheckCircle2,
   Loader2,
 } from "lucide-react";
+import { downloadPaymentReceiptPdf } from "@/utils/paymentReceiptPdf";
 import { QRCodeSVG } from "qrcode.react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -120,6 +121,42 @@ export default function MemberPayments() {
       toast.error(err.message || "Failed to submit payment reference");
     } finally {
       setIsSubmittingUtr(false);
+    }
+  };
+
+  const handleDownloadReceipt = async (invoice: any) => {
+    try {
+      const planTitle =
+        invoice.gym_membership_history?.gym_membership_plans?.name ||
+        invoice.remarks ||
+        "Gym Membership Plan";
+      const validity =
+        invoice.gym_membership_history?.start_date && invoice.gym_membership_history?.end_date
+          ? `${invoice.gym_membership_history.start_date} to ${invoice.gym_membership_history.end_date}`
+          : null;
+
+      const fileName = await downloadPaymentReceiptPdf({
+        invoiceId: invoice.id,
+        createdAt: invoice.created_at,
+        billingDate: invoice.billing_date,
+        planTitle,
+        validity,
+        totalAmount: Number(invoice.total_amount || 0),
+        paidAmount: Number(invoice.paid_amount || 0),
+        dueAmount: Number(invoice.due_amount || 0),
+        paymentStatus: invoice.payment_status,
+        memberName: memberInfo?.full_name,
+        memberPhone: memberInfo?.phone,
+        gymName: member?.gym_name,
+        gymLogo: member?.gym_logo,
+        gymAddress: member?.gym_address,
+        gymPhone: member?.gym_phone,
+        transactions: invoice.gym_payment_transactions || [],
+      });
+      toast.success(`Downloaded ${fileName}`);
+    } catch (err) {
+      console.error("Receipt PDF download error:", err);
+      toast.error("Failed to download receipt PDF");
     }
   };
 
@@ -303,6 +340,16 @@ export default function MemberPayments() {
                         >
                           <FileText className="h-3.5 w-3.5" />
                           View Receipt
+                        </Button>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => handleDownloadReceipt(pay)}
+                          className="h-8 text-xs gap-1.5"
+                          title="Download PDF Receipt"
+                        >
+                          <Download className="h-3.5 w-3.5" />
+                          Download
                         </Button>
                       </div>
                     </div>
@@ -634,7 +681,9 @@ export default function MemberPayments() {
                   </div>
                   <div>
                     <h3 className="font-bold text-base leading-tight">{member?.gym_name}</h3>
-                    <p className="text-xs text-muted-foreground">{member?.gym_address || "Fitness Center"}</p>
+                    {member?.gym_address?.trim() && (
+                      <p className="text-xs text-muted-foreground">{member.gym_address}</p>
+                    )}
                     {member?.gym_phone && (
                       <p className="text-[11px] text-muted-foreground">Tel: {member.gym_phone}</p>
                     )}
@@ -743,10 +792,15 @@ export default function MemberPayments() {
                 ) : (
                   <div />
                 )}
-                <div className="flex items-center gap-2">
-                  <Button variant="outline" size="sm" onClick={() => window.print()} className="gap-1.5 text-xs">
-                    <Printer className="h-3.5 w-3.5" />
-                    Print Receipt
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => handleDownloadReceipt(selectedInvoice)}
+                    className="gap-1.5 text-xs"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    Download PDF
                   </Button>
                   <Button size="sm" onClick={() => setSelectedInvoice(null)} className="text-xs">
                     Close

@@ -16,9 +16,13 @@ import {
     TableRow,
 } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
-import { Loader2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Loader2, Download } from "lucide-react";
 import { supabase } from "@/lib/supabase";
+import { useGym } from "@/hooks/useGym";
+import { toast } from "sonner";
 import { GymMembershipPayment, GymPaymentTransaction } from "@/types/gym";
+import { downloadPaymentReceiptPdf } from "@/utils/paymentReceiptPdf";
 
 interface ViewPaymentDialogProps {
     open: boolean;
@@ -27,6 +31,8 @@ interface ViewPaymentDialogProps {
 }
 
 export function ViewPaymentDialog({ open, onOpenChange, payment }: ViewPaymentDialogProps) {
+    const { gyms, gymId } = useGym();
+    const currentGym = gyms.find((g) => g.id === gymId);
     const [transactions, setTransactions] = useState<GymPaymentTransaction[]>([]);
     const [loading, setLoading] = useState(false);
 
@@ -130,6 +136,50 @@ export function ViewPaymentDialog({ open, onOpenChange, payment }: ViewPaymentDi
                             </TableBody>
                         </Table>
                     </div>
+                </div>
+
+                <div className="flex justify-end pt-2">
+                    <Button
+                        variant="outline"
+                        size="sm"
+                        className="gap-1.5"
+                        onClick={async () => {
+                            try {
+                                const history = payment.gym_membership_history as any;
+                                const fileName = await downloadPaymentReceiptPdf({
+                                    invoiceId: payment.id,
+                                    createdAt: payment.created_at,
+                                    billingDate: payment.billing_date,
+                                    planTitle:
+                                        history?.gym_membership_plans?.name ||
+                                        payment.remarks ||
+                                        "Gym Membership Plan",
+                                    validity:
+                                        history?.start_date && history?.end_date
+                                            ? `${history.start_date} to ${history.end_date}`
+                                            : null,
+                                    totalAmount: Number(payment.total_amount || 0),
+                                    paidAmount: Number(payment.paid_amount || 0),
+                                    dueAmount: Number(payment.due_amount || 0),
+                                    paymentStatus: payment.payment_status,
+                                    memberName: payment.gym_members?.full_name,
+                                    memberPhone: (payment.gym_members as any)?.phone,
+                                    gymName: currentGym?.name,
+                                    gymLogo: currentGym?.logo_url,
+                                    gymAddress: (currentGym as any)?.address,
+                                    gymPhone: (currentGym as any)?.phone,
+                                    transactions,
+                                });
+                                toast.success(`Downloaded ${fileName}`);
+                            } catch (err) {
+                                console.error("Receipt PDF download error:", err);
+                                toast.error("Failed to download receipt PDF");
+                            }
+                        }}
+                    >
+                        <Download className="h-4 w-4" />
+                        Download Receipt PDF
+                    </Button>
                 </div>
             </DialogContent>
         </Dialog>

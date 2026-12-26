@@ -33,9 +33,21 @@ interface SubscriptionContextType {
     subscription: Subscription | null;
     features: SubscriptionFeature[];
     loading: boolean;
+    isSubscriptionActive: boolean;
     hasFeature: (featureName: string) => boolean;
     refreshSubscription: () => Promise<void>;
 }
+
+const isSubscriptionEndDateExpired = (endDateValue?: string | null): boolean => {
+    if (!endDateValue) return false;
+    const endStr = String(endDateValue);
+    const endDate = new Date(endStr);
+    if (isNaN(endDate.getTime())) return false;
+    if (!endStr.includes('T')) {
+        endDate.setHours(23, 59, 59, 999);
+    }
+    return endDate.getTime() < Date.now();
+};
 
 const SubscriptionContext = createContext<SubscriptionContextType | undefined>(undefined);
 
@@ -148,10 +160,15 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
         };
     }, []);
 
+    const status = (subscription?.status || '').toLowerCase();
+    const isSubscriptionActive =
+        Boolean(subscription) &&
+        (status === 'active' || status === 'trial') &&
+        !isSubscriptionEndDateExpired(subscription?.end_date);
+
     const hasFeature = (featureName: string) => {
-        // If still loading, we can't definitively say no, 
-        // but for UI guards we typically treat as false or handle loading state separately.
-        if (loading) return false;
+        // If still loading or subscription is inactive/expired, deny feature access
+        if (loading || !isSubscriptionActive) return false;
 
         return features.some(f => {
             const nameMatch = f.features?.name?.toLowerCase().includes(featureName.toLowerCase());
@@ -163,7 +180,7 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
     };
 
     return (
-        <SubscriptionContext.Provider value={{ subscription, features, loading, hasFeature, refreshSubscription: fetchSubscription }}>
+        <SubscriptionContext.Provider value={{ subscription, features, loading, isSubscriptionActive, hasFeature, refreshSubscription: fetchSubscription }}>
             {children}
         </SubscriptionContext.Provider>
     );

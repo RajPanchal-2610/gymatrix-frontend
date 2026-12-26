@@ -102,7 +102,7 @@ const ADMIN_HIDDEN_TITLES = new Set([
 export function useVisibleNavItems() {
   const location = useLocation();
   const isAdmin = location.pathname.startsWith("/admin");
-  const { hasFeature, loading: subscriptionLoading } = useSubscription();
+  const { hasFeature, isSubscriptionActive, loading: subscriptionLoading } = useSubscription();
   const { hasPermission, role, loading: permissionsLoading } = usePermissions();
 
   const filterItem = (item: NavItemConfig): (NavItemConfig & { resolvedUrl: string }) | null => {
@@ -120,6 +120,8 @@ export function useVisibleNavItems() {
 
     if (!isAdmin) {
       if (subscriptionLoading || permissionsLoading) return null;
+
+      if (item.title === "Notifications" && !isSubscriptionActive) return null;
 
       const requiredFeature = FEATURE_REQUIREMENTS[item.title];
       if (requiredFeature && !hasFeature(requiredFeature)) return null;

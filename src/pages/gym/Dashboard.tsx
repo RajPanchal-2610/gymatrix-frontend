@@ -14,6 +14,7 @@ import { useNavigate } from "react-router-dom";
 import { differenceInDays, parseISO, subMonths, format, startOfMonth, differenceInCalendarDays } from "date-fns";
 import { useGym } from "@/hooks/useGym";
 import { usePermissions } from "@/contexts/PermissionsContext";
+import { useSubscription } from "@/hooks/useSubscription";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
@@ -29,6 +30,7 @@ interface Subscription {
 export default function GymDashboard() {
     const { gymId } = useGym();
     const { hasPermission, role } = usePermissions();
+    const { isSubscriptionActive, loading: subLoading } = useSubscription();
     const [subscription, setSubscription] = useState<Subscription | null>(null);
     const [loading, setLoading] = useState(true);
     const [dashboardLoading, setDashboardLoading] = useState(true);
@@ -104,7 +106,7 @@ export default function GymDashboard() {
     }, []);
 
     useEffect(() => {
-        if (!gymId) return;
+        if (!gymId || subLoading || !isSubscriptionActive) return;
 
         // Reset data when gym changes to show skeletons and clear old data
         setStats({
@@ -550,7 +552,7 @@ export default function GymDashboard() {
         if (role?.staff_id) {
             fetchStaffDashboardData(role.staff_id);
         }
-    }, [gymId, role?.staff_id]);
+    }, [gymId, role?.staff_id, subLoading, isSubscriptionActive]);
 
     const getDaysRemaining = () => {
         if (!subscription?.end_date) return 0;
@@ -558,6 +560,34 @@ export default function GymDashboard() {
         const end = parseISO(subscription.end_date);
         return Math.max(0, differenceInCalendarDays(end, today));
     };
+
+    if (!subLoading && !isSubscriptionActive) {
+        const isOwner = role?.isOwner || role?.name?.toLowerCase() === "owner";
+        return (
+            <div className="max-w-xl mx-auto mt-10">
+                <Card className="border-destructive/40 bg-destructive/5">
+                    <CardHeader>
+                        <CardTitle className="flex items-center gap-2 text-destructive">
+                            <AlertCircle className="h-5 w-5" />
+                            Subscription Expired
+                        </CardTitle>
+                        <CardDescription>
+                            {isOwner
+                                ? "Your gym subscription plan has expired. Renew your plan to regain access to the dashboard and all modules."
+                                : "Your gym's subscription plan has expired. Please contact the gym owner to renew the plan."}
+                        </CardDescription>
+                    </CardHeader>
+                    {isOwner && (
+                        <CardContent>
+                            <Button onClick={() => navigate("/pricing")}>
+                                Renew Subscription
+                            </Button>
+                        </CardContent>
+                    )}
+                </Card>
+            </div>
+        );
+    }
 
     return (
         <>
